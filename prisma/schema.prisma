@@ -1,0 +1,1084 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  LEFT
+}
+
+enum SponsorshipStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ConsentType {
+  IMAGE_RECONSTITUTION
+  VIDEO_RECONSTITUTION
+  PUBLIC_WALL
+  SCHOOL_WALL
+}
+
+enum ConsentStatus {
+  PENDING
+  CONSENTED
+  REFUSED
+  REVOKED
+  DECEASED_FAMILY_CONSENTED
+  DECEASED_NO_CONSENT
+  UNREACHABLE
+}
+
+enum RoleType {
+  ADMIN_CLASS
+  ADMIN_SCHOOL
+}
+
+enum RoleRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum RoleScopeType {
+  CLASS
+  SCHOOL
+  PLATFORM
+}
+
+enum RoleName {
+  ADMIN_CLASS
+  CO_ADMIN_CLASS
+  ADMIN_SCHOOL
+  CO_ADMIN_SCHOOL
+  ADMIN_GENERAL
+}
+
+enum RoleAssignmentStatus {
+  ACTIVE
+  REVOKED
+  DECLINED
+  EXPIRED
+}
+
+enum WallType {
+  CLASS_PRIVATE
+  CLASS_PUBLIC
+  SCHOOL
+  GLOBAL
+}
+
+enum WallState {
+  ACTIVE
+  READ_ONLY
+  DISABLED
+  ARCHIVED
+}
+
+enum WallVisibility {
+  LYCEE_ONLY
+  SITE_PUBLIC
+  LINK_ONLY
+  DISABLED
+}
+
+enum MediaType {
+  PHOTO
+  VIDEO
+}
+
+enum MediaStatus {
+  UPLOADED
+  PENDING_MODERATION
+  APPROVED
+  PUBLISHED
+  REJECTED
+  FLAGGED
+  REMOVED
+}
+
+enum MediaVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+enum TagSuggestionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum TagTargetType {
+  USER
+  TEACHER
+}
+
+enum ReconstructionType {
+  PHOTO
+  VIDEO_SOUVENIR
+}
+
+enum ReconstructionStatus {
+  DRAFT
+  PENDING_VALIDATION
+  VALIDATED
+  PUBLISHED
+  ARCHIVED
+  REJECTED
+}
+
+enum ParticipantType {
+  STUDENT
+  TEACHER
+}
+
+enum ReportTargetType {
+  MEDIA
+  COMMENT
+  USER
+  RECONSTRUCTION
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+  ESCALATED
+}
+
+enum ModerationActionType {
+  APPROVE
+  HIDE
+  REMOVE
+  LOCK_WALL
+  SUSPEND_MEMBER
+  RESTORE
+  DISMISS_REPORT
+  WARN
+}
+
+enum NotificationType {
+  MEMBERSHIP_PENDING
+  MEMBERSHIP_APPROVED
+  MEMBERSHIP_REJECTED
+  ROLE_REQUEST_SUBMITTED
+  ROLE_REQUEST_APPROVED
+  ROLE_REQUEST_REJECTED
+  CONSENT_REMINDER
+  MEDIA_TAG_SUGGESTION
+  MEDIA_FLAGGED
+  RECONSTRUCTION_READY
+  RECONSTRUCTION_PUBLISHED
+  FAMILY_CONSENT_REQUEST
+  FAMILY_CONSENT_DECIDED
+  MODERATION_DECISION
+  WALL_STATE_CHANGED
+  GENERIC
+}
+
+enum FamilyRequestStatus {
+  PENDING
+  SENT
+  VIEWED
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum FamilyTargetType {
+  STUDENT
+  TEACHER
+}
+
+enum TeacherLifeStatus {
+  ALIVE
+  DECEASED
+  UNKNOWN
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  STATUS_CHANGE
+  LOGIN
+  EXPORT
+  CONSENT_CHANGE
+  ROLE_CHANGE
+  MODERATION
+  WALL_CHANGE
+  RECONSTRUCTION
+  RGPD_ERASURE
+}
+
+// ============================================================
+// NEXTAUTH / AUTH
+// ============================================================
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  emailVerified  DateTime?
+  name           String?
+  firstName      String?
+  lastName       String?
+  image          String?
+  hashedPassword String?
+  isPlatformAdmin Boolean  @default(false)
+  isDeleted      Boolean   @default(false)
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  accounts            Account[]
+  sessions            Session[]
+  memberships         ClassMembership[]
+  sponsorshipsGiven   Sponsorship[]      @relation("SponsorUser")
+  consents            Consent[]
+  consentHistory      ConsentHistory[]   @relation("ConsentHistoryActor")
+  roleRequests        RoleRequest[]      @relation("RoleRequester")
+  roleDecisions       RoleRequest[]      @relation("RoleDecider")
+  roleAssignments     RoleAssignment[]   @relation("RoleAssignee")
+  roleAssignmentsMade RoleAssignment[]   @relation("RoleAssigner")
+  mediaUploads        Media[]            @relation("MediaUploader")
+  mediaPromotions     Media[]            @relation("MediaPromoter")
+  comments            Comment[]
+  reportsMade         Report[]           @relation("ReportReporter")
+  reportsHandled      Report[]           @relation("ReportHandler")
+  moderationActions   ModerationAction[] @relation("ModerationActor")
+  auditLogs           AuditLog[]         @relation("AuditActor")
+  notifications       Notification[]
+  reconstructionsCreated Reconstruction[] @relation("ReconstructionCreator")
+  reconstructionsValidated Reconstruction[] @relation("ReconstructionValidator")
+  teacherVotes        TeacherVote[]
+  tagSuggestionsDecided MediaTagSuggestion[] @relation("TagSuggestionDecider")
+  tagSuggestionsReceived MediaTagSuggestion[] @relation("TagSuggestionSuggestedUser")
+  mediaTagsCreated    MediaTag[]         @relation("MediaTagCreator")
+  charterAcceptances  CharterAcceptance[]
+  wallStateChanges    WallStateChange[]  @relation("WallStateChanger")
+  familyConsentRequestsRequested FamilyConsentRequest[] @relation("FamilyRequestRequester")
+  familyConsentRequestsDeceased  FamilyConsentRequest[] @relation("FamilyRequestDeceasedUser")
+  reportsAgainst     Report[]           @relation("ReportTargetUser")
+  reconstructionParticipants ReconstructionParticipant[] @relation("ReconstructionParticipantUser")
+  mediaTags          MediaTag[]         @relation("MediaTagUser")
+  mediaPromotionsRequested MediaPromotion[] @relation("PromotionRequester")
+  mediaPromotionsValidated MediaPromotion[] @relation("PromotionValidator")
+
+  @@index([email])
+  @@index([isDeleted])
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ============================================================
+// CORE DOMAIN: SCHOOLS / CLASSES / MEMBERSHIPS
+// ============================================================
+
+model School {
+  id          String   @id @default(cuid())
+  name        String
+  city        String
+  country     String   @default("FR")
+  postalCode  String?
+  slug        String   @unique
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+
+  classes     Class[]
+  teachers    Teacher[]
+  walls       Wall[]     @relation("SchoolWalls")
+  roleRequests RoleRequest[] @relation("RoleRequestSchool")
+  roleAssignments RoleAssignment[] @relation("RoleAssignmentSchool")
+
+  @@index([city, name])
+  @@index([name])
+  @@map("schools")
+}
+
+model Class {
+  id          String   @id @default(cuid())
+  schoolId    String
+  name        String
+  promoYear   Int
+  slug        String
+  description String?
+  status      String   @default("ACTIVE") // ACTIVE, ARCHIVED, MERGED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+
+  school       School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  memberships  ClassMembership[]
+  classTeachers ClassTeacher[]
+  walls        Wall[]            @relation("ClassWalls")
+  media        Media[]
+  reconstructions Reconstruction[]
+  roleRequests RoleRequest[]     @relation("RoleRequestClass")
+  roleAssignments RoleAssignment[] @relation("RoleAssignmentClass")
+  teacherVotes TeacherVote[]
+  familyConsentRequests FamilyConsentRequest[] @relation("FamilyRequestClass")
+
+  @@unique([schoolId, promoYear, slug])
+  @@index([schoolId, promoYear])
+  @@index([name])
+  @@map("classes")
+}
+
+model ClassMembership {
+  id              String           @id @default(cuid())
+  classId         String
+  userId          String
+  status          MembershipStatus @default(PENDING)
+  proofText       String?          // e.g. nom du professeur principal (preuve)
+  promoYear       Int?
+  requestedAt     DateTime         @default(now())
+  approvedAt      DateTime?
+  rejectedAt      DateTime?
+  rejectionReason String?
+  leftAt          DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  class        Class         @relation(fields: [classId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sponsorships Sponsorship[] @relation("TargetMembership")
+
+  @@unique([classId, userId])
+  @@index([userId, status])
+  @@index([classId, status])
+  @@map("class_memberships")
+}
+
+model Sponsorship {
+  id                 String            @id @default(cuid())
+  targetMembershipId String
+  sponsorUserId      String
+  status             SponsorshipStatus @default(PENDING)
+  comment            String?
+  createdAt          DateTime          @default(now())
+  decidedAt          DateTime?
+
+  targetMembership ClassMembership @relation("TargetMembership", fields: [targetMembershipId], references: [id], onDelete: Cascade)
+  sponsorUser      User            @relation("SponsorUser", fields: [sponsorUserId], references: [id], onDelete: Cascade)
+
+  @@unique([targetMembershipId, sponsorUserId])
+  @@index([sponsorUserId])
+  @@index([targetMembershipId, status])
+  @@map("sponsorships")
+}
+
+// ============================================================
+// CONSENTS & FAMILY RIGHTS
+// ============================================================
+
+model Consent {
+  id          String        @id @default(cuid())
+  userId      String
+  type        ConsentType
+  status      ConsentStatus @default(PENDING)
+  grantedAt   DateTime?
+  refusedAt   DateTime?
+  revokedAt   DateTime?
+  source      String?       // "onboarding", "settings", "family_form"
+  ipAddress   String?
+  userAgent   String?
+  version     Int           @default(1)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  history ConsentHistory[]
+
+  @@unique([userId, type])
+  @@index([userId])
+  @@index([type, status])
+  @@map("consents")
+}
+
+model ConsentHistory {
+  id         String        @id @default(cuid())
+  consentId  String
+  userId     String
+  action     String        // GRANTED, REFUSED, REVOKED, RESET_TO_PENDING, FAMILY_GRANTED, FAMILY_REVOKED
+  oldStatus  ConsentStatus?
+  newStatus  ConsentStatus
+  actorId    String?       // user who performed the action (self or family/admin)
+  ipAddress  String?
+  userAgent  String?
+  note       String?
+  createdAt  DateTime      @default(now())
+
+  consent Consent @relation(fields: [consentId], references: [id], onDelete: Cascade)
+  actor   User?   @relation("ConsentHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([consentId, createdAt])
+  @@index([userId])
+  @@map("consent_history")
+}
+
+model Teacher {
+  id          String            @id @default(cuid())
+  schoolId    String
+  firstName   String
+  lastName    String
+  displayName String?
+  lifeStatus  TeacherLifeStatus @default(UNKNOWN)
+  birthYear   Int?
+  deathYear   Int?
+  notes       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  school      School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classLinks  ClassTeacher[]
+  consent     TeacherConsent?
+  familyRequests FamilyConsentRequest[]
+  votes       TeacherVote[]
+  tagSuggestions MediaTagSuggestion[] @relation("TagSuggestionTeacher")
+  mediaTags   MediaTag[]           @relation("MediaTagTeacher")
+  reconstructionParticipants ReconstructionParticipant[] @relation("ReconstructionTeacher")
+
+  @@index([schoolId, lastName, firstName])
+  @@map("teachers")
+}
+
+model ClassTeacher {
+  id        String   @id @default(cuid())
+  classId   String
+  teacherId String
+  role      String   @default("TEACHER") // PRINCIPAL, TEACHER, OTHER
+  subject   String?
+  schoolYear String?
+  createdAt DateTime @default(now())
+
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, teacherId, role])
+  @@index([teacherId])
+  @@map("class_teachers")
+}
+
+model TeacherConsent {
+  id          String        @id @default(cuid())
+  teacherId   String        @unique
+  status      ConsentStatus @default(PENDING)
+  decidedByName String?
+  decidedByRelation String?
+  proofDocumentKey String?  // R2 key for signed consent/proof
+  notes       String?
+  grantedAt   DateTime?
+  refusedAt   DateTime?
+  revokedAt   DateTime?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("teacher_consents")
+}
+
+model FamilyConsentRequest {
+  id                String              @id @default(cuid())
+  targetType        FamilyTargetType
+  teacherId         String?
+  deceasedUserId    String?             // if a registered user is deceased (rare)
+  classId           String?
+  requestedById     String
+  familyName        String
+  familyEmail       String
+  relation          String
+  proofDocumentKey  String?
+  tokenHash         String?             @unique
+  status            FamilyRequestStatus @default(PENDING)
+  decision          ConsentStatus?
+  decisionNote      String?
+  signedDocumentKey String?
+  sentAt            DateTime?
+  viewedAt          DateTime?
+  decidedAt         DateTime?
+  expiresAt         DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  teacher      Teacher? @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  requestedBy  User     @relation("FamilyRequestRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  deceasedUser User?    @relation("FamilyRequestDeceasedUser", fields: [deceasedUserId], references: [id], onDelete: SetNull)
+  class        Class?   @relation("FamilyRequestClass", fields: [classId], references: [id], onDelete: SetNull)
+
+  @@index([teacherId, status])
+  @@index([familyEmail])
+  @@index([status, expiresAt])
+  @@index([requestedById])
+  @@map("family_consent_requests")
+}
+
+// ============================================================
+// ROLES & GOVERNANCE
+// ============================================================
+
+model RoleRequest {
+  id             String            @id @default(cuid())
+  userId         String
+  roleType       RoleType
+  scopeType      RoleScopeType
+  schoolId       String?
+  classId        String?
+  status         RoleRequestStatus @default(PENDING)
+  reason         String
+  decisionReason String?
+  decidedById    String?
+  decidedAt      DateTime?
+  expiresAt      DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  user      User    @relation("RoleRequester", fields: [userId], references: [id], onDelete: Cascade)
+  decidedBy User?   @relation("RoleDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  school    School? @relation("RoleRequestSchool", fields: [schoolId], references: [id], onDelete: Cascade)
+  class     Class?  @relation("RoleRequestClass", fields: [classId], references: [id], onDelete: Cascade)
+
+  @@index([userId, roleType, status])
+  @@index([schoolId, status])
+  @@index([classId, status])
+  @@index([status, expiresAt])
+  @@map("role_requests")
+}
+
+model RoleAssignment {
+  id          String               @id @default(cuid())
+  userId      String
+  role        RoleName
+  scopeType   RoleScopeType
+  schoolId    String?
+  classId     String?
+  status      RoleAssignmentStatus @default(ACTIVE)
+  assignedById String?
+  assignedAt  DateTime             @default(now())
+  revokedAt   DateTime?
+  revokeReason String?
+  declinedAt  DateTime?
+  expiresAt   DateTime?            // used for office nomination (7 day refusal window)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  user       User    @relation("RoleAssignee", fields: [userId], references: [id], onDelete: Cascade)
+  assignedBy User?   @relation("RoleAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+  school     School? @relation("RoleAssignmentSchool", fields: [schoolId], references: [id], onDelete: Cascade)
+  class      Class?  @relation("RoleAssignmentClass", fields: [classId], references: [id], onDelete: Cascade)
+
+  @@index([userId, role, status])
+  @@index([schoolId, role, status])
+  @@index([classId, role, status])
+  @@map("role_assignments")
+}
+
+// ============================================================
+// WALLS
+// ============================================================
+
+model Wall {
+  id          String         @id @default(cuid())
+  type        WallType
+  schoolId    String?
+  classId     String?
+  state       WallState      @default(ACTIVE)
+  visibility  WallVisibility @default(DISABLED)
+  title       String?
+  description String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  school      School?         @relation("SchoolWalls", fields: [schoolId], references: [id], onDelete: Cascade)
+  class       Class?          @relation("ClassWalls", fields: [classId], references: [id], onDelete: Cascade)
+  posts       MediaWallPlacement[]
+  stateChanges WallStateChange[]
+
+  @@unique([type, classId])
+  @@unique([type, schoolId])
+  @@index([type, state])
+  @@map("walls")
+}
+
+model WallStateChange {
+  id        String     @id @default(cuid())
+  wallId    String
+  oldState  WallState
+  newState  WallState
+  oldVisibility WallVisibility?
+  newVisibility WallVisibility?
+  reason    String?
+  changedById String
+  createdAt DateTime   @default(now())
+
+  wall      Wall @relation(fields: [wallId], references: [id], onDelete: Cascade)
+  changedBy User @relation("WallStateChanger", fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([wallId, createdAt])
+  @@map("wall_state_changes")
+}
+
+// ============================================================
+// MEDIA / TAGS / COMMENTS
+// ============================================================
+
+model Media {
+  id               String          @id @default(cuid())
+  classId          String
+  uploadedById     String
+  type             MediaType
+  status           MediaStatus     @default(UPLOADED)
+  visibility       MediaVisibility @default(PRIVATE)
+  originalKey      String          // R2 key (private/original)
+  publicKey        String?         // R2 key (public/blurred variant if needed)
+  thumbnailKey     String?
+  mimeType         String
+  sizeBytes        Int
+  width            Int?
+  height           Int?
+  durationSec      Int?
+  sha256           String?
+  takenAt          DateTime?
+  caption          String?
+  moderationNotes  String?
+  moderatedAt      DateTime?
+  promotedById     String?
+  promotedAt       DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  class      Class  @relation(fields: [classId], references: [id], onDelete: Cascade)
+  uploadedBy User   @relation("MediaUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  promotedBy User?  @relation("MediaPromoter", fields: [promotedById], references: [id], onDelete: SetNull)
+
+  placements      MediaWallPlacement[]
+  faceDetections  FaceDetection[]
+  tagSuggestions  MediaTagSuggestion[]
+  tags            MediaTag[]
+  comments        Comment[]
+  reports         Report[] @relation("MediaReports")
+  promotions      MediaPromotion[] @relation("MediaPromotions")
+
+  @@index([classId, status, createdAt])
+  @@index([uploadedById])
+  @@index([status])
+  @@index([deletedAt])
+  @@map("media")
+}
+
+model MediaWallPlacement {
+  id          String    @id @default(cuid())
+  mediaId     String
+  wallId      String
+  isVisible   Boolean   @default(true)
+  pinned      Boolean   @default(false)
+  publishedAt DateTime  @default(now())
+  removedAt   DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  wall  Wall  @relation(fields: [wallId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaId, wallId])
+  @@index([wallId, isVisible, publishedAt])
+  @@map("media_wall_placements")
+}
+
+model FaceDetection {
+  id          String   @id @default(cuid())
+  mediaId     String
+  bboxX       Float
+  bboxY       Float
+  bboxWidth   Float
+  bboxHeight  Float
+  confidence  Float
+  embeddingRef String? // optional pointer to local/vector store; no raw biometric required in DB
+  createdAt   DateTime @default(now())
+
+  media       Media               @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  suggestions MediaTagSuggestion[]
+
+  @@index([mediaId])
+  @@map("face_detections")
+}
+
+model MediaTagSuggestion {
+  id                 String              @id @default(cuid())
+  mediaId            String
+  faceDetectionId    String?
+  targetType         TagTargetType
+  suggestedUserId    String?
+  suggestedTeacherId String?
+  confidence         Float
+  status             TagSuggestionStatus @default(PENDING)
+  decidedById        String?
+  decidedAt          DateTime?
+  createdAt          DateTime            @default(now())
+
+  media            Media          @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  faceDetection    FaceDetection? @relation(fields: [faceDetectionId], references: [id], onDelete: SetNull)
+  suggestedUser    User?          @relation("TagSuggestionSuggestedUser", fields: [suggestedUserId], references: [id], onDelete: SetNull)
+  suggestedTeacher Teacher?       @relation("TagSuggestionTeacher", fields: [suggestedTeacherId], references: [id], onDelete: SetNull)
+  decidedBy        User?          @relation("TagSuggestionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([mediaId, status])
+  @@index([suggestedUserId, status])
+  @@index([suggestedTeacherId, status])
+  @@map("media_tag_suggestions")
+}
+
+model MediaTag {
+  id          String        @id @default(cuid())
+  mediaId     String
+  targetType  TagTargetType
+  userId      String?
+  teacherId   String?
+  createdById String
+  createdAt   DateTime      @default(now())
+
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  user      User?    @relation("MediaTagUser", fields: [userId], references: [id], onDelete: SetNull)
+  teacher   Teacher? @relation("MediaTagTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  createdBy User     @relation("MediaTagCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([mediaId, targetType, userId, teacherId])
+  @@index([mediaId])
+  @@index([userId])
+  @@index([teacherId])
+  @@map("media_tags")
+}
+
+model Comment {
+  id          String   @id @default(cuid())
+  mediaId     String
+  authorId    String
+  content     String
+  status      String   @default("VISIBLE") // VISIBLE, HIDDEN, DELETED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  media  Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  author User  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reports Report[] @relation("CommentReports")
+
+  @@index([mediaId, createdAt])
+  @@index([authorId])
+  @@map("comments")
+}
+
+// ============================================================
+// RECONSTRUCTIONS
+// ============================================================
+
+model Reconstruction {
+  id               String               @id @default(cuid())
+  classId          String
+  type             ReconstructionType
+  status           ReconstructionStatus @default(DRAFT)
+  title            String?
+  description      String?
+  createdById      String
+  validatedById    String?
+  validatedAt      DateTime?
+  publishedAt      DateTime?
+  rejectedReason   String?
+  outputKey        String?              // R2 key (image/video output)
+  outputMimeType   String?
+  thumbnailKey     String?
+  durationSec      Int?
+  sourceVersion    Int                  @default(1)
+  parentReconstructionId String?        // for regeneration after consent withdrawal
+  generationMeta   Json?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  class       Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  createdBy   User  @relation("ReconstructionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  validatedBy User? @relation("ReconstructionValidator", fields: [validatedById], references: [id], onDelete: SetNull)
+  parent      Reconstruction? @relation("ReconstructionVersions", fields: [parentReconstructionId], references: [id], onDelete: SetNull)
+  children    Reconstruction[] @relation("ReconstructionVersions")
+
+  participants ReconstructionParticipant[]
+  reports      Report[] @relation("ReconstructionReports")
+
+  @@index([classId, status, createdAt])
+  @@index([createdById])
+  @@map("reconstructions")
+}
+
+model ReconstructionParticipant {
+  id                 String          @id @default(cuid())
+  reconstructionId   String
+  participantType    ParticipantType
+  userId             String?
+  teacherId          String?
+  consentStatusAtGen ConsentStatus
+  included           Boolean         @default(false)
+  exclusionReason    String?
+  displayOrder       Int?
+  createdAt          DateTime        @default(now())
+
+  reconstruction Reconstruction @relation(fields: [reconstructionId], references: [id], onDelete: Cascade)
+  user           User?          @relation("ReconstructionParticipantUser", fields: [userId], references: [id], onDelete: SetNull)
+  teacher        Teacher?       @relation("ReconstructionTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+
+  @@unique([reconstructionId, participantType, userId, teacherId])
+  @@index([reconstructionId])
+  @@index([userId])
+  @@index([teacherId])
+  @@map("reconstruction_participants")
+}
+
+model TeacherVote {
+  id        String   @id @default(cuid())
+  classId   String
+  voterUserId String
+  teacherId String
+  createdAt DateTime @default(now())
+
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  voter   User    @relation(fields: [voterUserId], references: [id], onDelete: Cascade)
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, voterUserId, teacherId])
+  @@index([classId, teacherId])
+  @@map("teacher_votes")
+}
+
+// ============================================================
+// MODERATION / REPORTS
+// ============================================================
+
+model Report {
+  id               String           @id @default(cuid())
+  reporterId       String
+  targetType       ReportTargetType
+  mediaId          String?
+  commentId        String?
+  targetUserId     String?
+  reconstructionId String?
+  reason           String
+  details          String?
+  status           ReportStatus     @default(OPEN)
+  handledById      String?
+  handledAt        DateTime?
+  resolution       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  reporter       User            @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  handledBy      User?           @relation("ReportHandler", fields: [handledById], references: [id], onDelete: SetNull)
+  targetUser     User?           @relation("ReportTargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  media          Media?          @relation("MediaReports", fields: [mediaId], references: [id], onDelete: Cascade)
+  comment        Comment?        @relation("CommentReports", fields: [commentId], references: [id], onDelete: Cascade)
+  reconstruction Reconstruction? @relation("ReconstructionReports", fields: [reconstructionId], references: [id], onDelete: Cascade)
+  actions        ModerationAction[]
+
+  @@index([status, createdAt])
+  @@index([reporterId])
+  @@index([mediaId])
+  @@index([commentId])
+  @@index([targetUserId])
+  @@map("reports")
+}
+
+model ModerationAction {
+  id          String               @id @default(cuid())
+  reportId    String?
+  actorId     String
+  action      ModerationActionType
+  targetType  ReportTargetType
+  targetId    String
+  reason      String
+  metadata    Json?
+  createdAt   DateTime             @default(now())
+
+  report Report? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  actor  User    @relation("ModerationActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([reportId])
+  @@map("moderation_actions")
+}
+
+// ============================================================
+// AUDIT / NOTIFICATIONS / CHARTER
+// ============================================================
+
+model AuditLog {
+  id          String      @id @default(cuid())
+  actorId     String?
+  action      AuditAction
+  entityType  String
+  entityId    String
+  scopeType   RoleScopeType?
+  schoolId    String?
+  classId     String?
+  before      Json?
+  after       Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime    @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([schoolId, createdAt])
+  @@index([classId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String?
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model EthicsCharterVersion {
+  id          String   @id @default(cuid())
+  version     String   @unique
+  title       String
+  content     String   @db.Text
+  isActive    Boolean  @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  acceptances CharterAcceptance[]
+
+  @@map("ethics_charter_versions")
+}
+
+model CharterAcceptance {
+  id        String   @id @default(cuid())
+  userId    String
+  charterId String
+  acceptedAt DateTime @default(now())
+  ipAddress String?
+  userAgent String?
+
+  user    User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  charter EthicsCharterVersion @relation(fields: [charterId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, charterId])
+  @@index([charterId])
+  @@map("charter_acceptances")
+}
+
+// ============================================================
+// VECTORS / CHROMADB SYNC
+// ============================================================
+
+model VectorDocument {
+  id         String   @id @default(cuid())
+  entityType String   // "MEDIA" | "RECONSTITUTION" | "CLASS" | "TEACHER"
+  entityId   String
+  chromaId   String   @unique
+  collection String   // "media_embeddings" | "reconstitution_embeddings" | ...
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([entityType, entityId])
+  @@index([collection])
+  @@map("vector_documents")
+}
+
+model MediaPromotion {
+  id          String   @id @default(cuid())
+  mediaId     String
+  fromWallId  String?
+  toWallId    String
+  requestedById String
+  validatedById String?
+  status      String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  motif       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  media     Media @relation("MediaPromotions", fields: [mediaId], references: [id], onDelete: Cascade)
+  requestedBy User @relation("PromotionRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  validatedBy User? @relation("PromotionValidator", fields: [validatedById], references: [id], onDelete: SetNull)
+
+  @@index([mediaId, status])
+  @@index([toWallId])
+  @@map("media_promotions")
+}

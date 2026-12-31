@@ -1,0 +1,796 @@
+-- ============================================================
+-- REVIVRE / LIVRABLE B
+-- RLS PostgreSQL (Neon) + contraintes complémentaires
+-- À appliquer après la migration Prisma (0001_init).
+-- ============================================================
+-- Principe :
+--   - L'application ouvre une transaction et pose les variables de session :
+--       SET LOCAL app.user_id = '<cuid>';
+--       SET LOCAL app.is_platform_admin = 'true'|'false';
+--   - Les politiques RLS s'appuient sur ces variables.
+--   - Le rôle applicatif (app_role) est utilisé par Next.js/Prisma.
+--   - Un rôle de migration (migration_role) bypass RLS pour les migrations/admin.
+-- ============================================================
+
+-- ---------- Rôles (à adapter aux noms réels Neon) ----------
+-- CREATE ROLE app_role NOLOGIN;
+-- CREATE ROLE migration_role NOLOGIN BYPASSRLS;
+-- GRANT USAGE ON SCHEMA public TO app_role;
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_role;
+-- GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_role;
+-- ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_role;
+
+-- ---------- Helpers ----------
+CREATE OR REPLACE FUNCTION app_current_user_id()
+RETURNS text
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT NULLIF(current_setting('app.user_id', true), '');
+$$;
+
+CREATE OR REPLACE FUNCTION app_is_platform_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT COALESCE(current_setting('app.is_platform_admin', true), 'false') = 'true';
+$$;
+
+CREATE OR REPLACE FUNCTION app_is_class_member(p_class_id text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM class_memberships cm
+    WHERE cm."classId" = p_class_id
+      AND cm."userId" = app_current_user_id()
+      AND cm.status = 'ACTIVE'
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION app_is_class_admin(p_class_id text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM role_assignments ra
+    WHERE ra."classId" = p_class_id
+      AND ra."userId" = app_current_user_id()
+      AND ra.role IN ('ADMIN_CLASS', 'CO_ADMIN_CLASS')
+      AND ra.status = 'ACTIVE'
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION app_is_school_admin(p_school_id text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM role_assignments ra
+    WHERE ra."schoolId" = p_school_id
+      AND ra."userId" = app_current_user_id()
+      AND ra.role IN ('ADMIN_SCHOOL', 'CO_ADMIN_SCHOOL')
+      AND ra.status = 'ACTIVE'
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION app_is_school_member(p_school_id text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM class_memberships cm
+    JOIN classes c ON c.id = cm."classId"
+    WHERE c."schoolId" = p_school_id
+      AND cm."userId" = app_current_user_id()
+      AND cm.status = 'ACTIVE'
+  );
+$$;
+
+-- ============================================================
+-- CONTRAINTES COMPLÉMENTAIRES (intégrité métier)
+-- ============================================================
+
+-- 1 admin actif max par classe
+CREATE UNIQUE INDEX IF NOT EXISTS uq_role_one_active_admin_per_class
+  ON role_assignments ("classId")
+  WHERE role = 'ADMIN_CLASS' AND status = 'ACTIVE' AND "classId" IS NOT NULL;
+
+-- 1 co-admin actif max par classe
+CREATE UNIQUE INDEX IF NOT EXISTS uq_role_one_active_coadmin_per_class
+  ON role_assignments ("classId")
+  WHERE role = 'CO_ADMIN_CLASS' AND status = 'ACTIVE' AND "classId" IS NOT NULL;
+
+-- 1 admin actif max par lycée
+CREATE UNIQUE INDEX IF NOT EXISTS uq_role_one_active_admin_per_school
+  ON role_assignments ("schoolId")
+  WHERE role = 'ADMIN_SCHOOL' AND status = 'ACTIVE' AND "schoolId" IS NOT NULL;
+
+-- 1 co-admin actif max par lycée
+CREATE UNIQUE INDEX IF NOT EXISTS uq_role_one_active_coadmin_per_school
+  ON role_assignments ("schoolId")
+  WHERE role = 'CO_ADMIN_SCHOOL' AND status = 'ACTIVE' AND "schoolId" IS NOT NULL;
+
+-- 1 seule demande active par utilisateur/type/scope (anti-abus R-G06)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_role_request_active_per_user_scope
+  ON role_requests ("userId", "roleType", COALESCE("classId", ''), COALESCE("schoolId", ''))
+  WHERE status = 'PENDING';
+
+-- Unicité mur GLOBAL (pas de classId/schoolId)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_wall_global_single
+  ON walls (type)
+  WHERE type = 'GLOBAL';
+
+-- Unicité mur SCHOOL par lycée
+CREATE UNIQUE INDEX IF NOT EXISTS uq_wall_school_per_school
+  ON walls (type, "schoolId")
+  WHERE type = 'SCHOOL' AND "schoolId" IS NOT NULL;
+
+-- Unicité mur classe par classe (private/public)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_wall_class_per_type
+  ON walls (type, "classId")
+  WHERE type IN ('CLASS_PRIVATE', 'CLASS_PUBLIC') AND "classId" IS NOT NULL;
+
+-- Consentement : empêcher le retour automatique de REFUSED/DECEASED_NO_CONSENT vers CONSENTED via trigger
+CREATE OR REPLACE FUNCTION enforce_consent_definitive()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF OLD.status = 'REFUSED' AND NEW.status NOT IN ('REFUSED') THEN
+    RAISE EXCEPTION 'Consent REFUSED is definitive (R-C02). Create a new explicit process if legally required.';
+  END IF;
+  IF OLD.status = 'DECEASED_NO_CONSENT' AND NEW.status <> 'DECEASED_NO_CONSENT' THEN
+    RAISE EXCEPTION 'Consent DECEASED_NO_CONSENT is definitive (R-C04).';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_consent_definitive ON consents;
+CREATE TRIGGER trg_consent_definitive
+BEFORE UPDATE OF status ON consents
+FOR EACH ROW EXECUTE FUNCTION enforce_consent_definitive();
+
+-- Teacher consent : même règle
+DROP TRIGGER IF EXISTS trg_teacher_consent_definitive ON teacher_consents;
+CREATE TRIGGER trg_teacher_consent_definitive
+BEFORE UPDATE OF status ON teacher_consents
+FOR EACH ROW EXECUTE FUNCTION enforce_consent_definitive();
+
+-- Audit auto : horodatage update (safety net)
+CREATE OR REPLACE FUNCTION touch_updated_at()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN NEW."updatedAt" = now(); RETURN NEW; END; $$;
+
+-- (Prisma gère @updatedAt, trigger optionnel en défense en profondeur)
+
+-- ============================================================
+-- ACTIVATION RLS
+-- ============================================================
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE verification_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE schools ENABLE ROW LEVEL SECURITY;
+ALTER TABLE classes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE class_memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sponsorships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE consents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE consent_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teachers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE class_teachers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teacher_consents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE family_consent_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE role_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE role_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE walls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wall_state_changes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE media ENABLE ROW LEVEL SECURITY;
+ALTER TABLE media_wall_placements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE face_detections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE media_tag_suggestions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE media_tags ENABLE ROW LEVEL SECURITY;
+ALTER TABLE comments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE reconstructions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE reconstruction_participants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teacher_votes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE moderation_actions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ethics_charter_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE charter_acceptances ENABLE ROW LEVEL SECURITY;
+
+-- Forcer RLS même pour le owner de table (sauf rôles BYPASSRLS)
+ALTER TABLE users FORCE ROW LEVEL SECURITY;
+ALTER TABLE consents FORCE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
+ALTER TABLE family_consent_requests FORCE ROW LEVEL SECURITY;
+
+-- ============================================================
+-- POLICIES
+-- ============================================================
+
+-- ---------- users ----------
+CREATE POLICY users_select_self_or_admin ON users
+FOR SELECT USING (
+  id = app_current_user_id() OR app_is_platform_admin()
+);
+CREATE POLICY users_update_self ON users
+FOR UPDATE USING (id = app_current_user_id() OR app_is_platform_admin())
+WITH CHECK (id = app_current_user_id() OR app_is_platform_admin());
+-- Insert/delete gérés par service auth/migration (bypass) ou admin.
+
+-- ---------- accounts / sessions / verification_tokens ----------
+-- Ces tables sont gérées par NextAuth via le rôle applicatif.
+-- On restreint à l'utilisateur courant ; le flux auth server-side utilise une transaction avec app.user_id.
+CREATE POLICY accounts_self ON accounts
+FOR ALL USING ("userId" = app_current_user_id() OR app_is_platform_admin())
+WITH CHECK ("userId" = app_current_user_id() OR app_is_platform_admin());
+
+CREATE POLICY sessions_self ON sessions
+FOR ALL USING ("userId" = app_current_user_id() OR app_is_platform_admin())
+WITH CHECK ("userId" = app_current_user_id() OR app_is_platform_admin());
+
+-- verification_tokens : pas d'accès direct client ; accès via service role/migration uniquement.
+CREATE POLICY verification_tokens_admin_only ON verification_tokens
+FOR ALL USING (app_is_platform_admin())
+WITH CHECK (app_is_platform_admin());
+
+-- ---------- schools ----------
+CREATE POLICY schools_select_public ON schools
+FOR SELECT USING (isActive = true OR app_is_platform_admin());
+CREATE POLICY schools_insert_admin ON schools
+FOR INSERT WITH CHECK (app_is_platform_admin());
+CREATE POLICY schools_update_admin ON schools
+FOR UPDATE USING (app_is_platform_admin() OR app_is_school_admin(id))
+WITH CHECK (app_is_platform_admin() OR app_is_school_admin(id));
+
+-- ---------- classes ----------
+CREATE POLICY classes_select_visible ON classes
+FOR SELECT USING (
+  status = 'ACTIVE'
+  OR app_is_platform_admin()
+  OR app_is_school_admin("schoolId")
+  OR app_is_class_member(id)
+);
+CREATE POLICY classes_insert_school_admin ON classes
+FOR INSERT WITH CHECK (app_is_platform_admin() OR app_is_school_admin("schoolId"));
+CREATE POLICY classes_update_admin ON classes
+FOR UPDATE USING (
+  app_is_platform_admin() OR app_is_school_admin("schoolId") OR app_is_class_admin(id)
+)
+WITH CHECK (
+  app_is_platform_admin() OR app_is_school_admin("schoolId") OR app_is_class_admin(id)
+);
+
+-- ---------- class_memberships ----------
+CREATE POLICY memberships_select ON class_memberships
+FOR SELECT USING (
+  "userId" = app_current_user_id()
+  OR app_is_class_admin("classId")
+  OR app_is_platform_admin()
+  OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+  OR (status = 'ACTIVE' AND app_is_class_member("classId")) -- membres voient la liste de leur classe
+);
+CREATE POLICY memberships_insert_self ON class_memberships
+FOR INSERT WITH CHECK ("userId" = app_current_user_id());
+CREATE POLICY memberships_update ON class_memberships
+FOR UPDATE USING (
+  "userId" = app_current_user_id()
+  OR app_is_class_admin("classId")
+  OR app_is_platform_admin()
+  OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+)
+WITH CHECK (
+  "userId" = app_current_user_id()
+  OR app_is_class_admin("classId")
+  OR app_is_platform_admin()
+  OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+);
+
+-- ---------- sponsorships ----------
+CREATE POLICY sponsorships_select ON sponsorships
+FOR SELECT USING (
+  "sponsorUserId" = app_current_user_id()
+  OR EXISTS (
+    SELECT 1 FROM class_memberships cm
+    WHERE cm.id = "targetMembershipId"
+      AND (cm."userId" = app_current_user_id() OR app_is_class_admin(cm."classId"))
+  )
+  OR app_is_platform_admin()
+);
+CREATE POLICY sponsorships_insert_active_member ON sponsorships
+FOR INSERT WITH CHECK (
+  "sponsorUserId" = app_current_user_id()
+  AND EXISTS (
+    SELECT 1 FROM class_memberships target
+    JOIN class_memberships sponsor ON sponsor."classId" = target."classId"
+    WHERE target.id = "targetMembershipId"
+      AND sponsor."userId" = app_current_user_id()
+      AND sponsor.status = 'ACTIVE'
+      AND target.status = 'PENDING'
+  )
+);
+CREATE POLICY sponsorships_update_sponsor ON sponsorships
+FOR UPDATE USING ("sponsorUserId" = app_current_user_id() OR app_is_platform_admin())
+WITH CHECK ("sponsorUserId" = app_current_user_id() OR app_is_platform_admin());
+
+-- ---------- consents ----------
+CREATE POLICY consents_select_own_or_admin ON consents
+FOR SELECT USING (
+  "userId" = app_current_user_id()
+  OR app_is_platform_admin()
+);
+CREATE POLICY consents_insert_own ON consents
+FOR INSERT WITH CHECK ("userId" = app_current_user_id());
+CREATE POLICY consents_update_own ON consents
+FOR UPDATE USING ("userId" = app_current_user_id() OR app_is_platform_admin())
+WITH CHECK ("userId" = app_current_user_id() OR app_is_platform_admin());
+
+CREATE POLICY consent_history_select_own_or_admin ON consent_history
+FOR SELECT USING ("userId" = app_current_user_id() OR app_is_platform_admin());
+CREATE POLICY consent_history_insert_own_or_admin ON consent_history
+FOR INSERT WITH CHECK ("userId" = app_current_user_id() OR "actorId" = app_current_user_id() OR app_is_platform_admin());
+
+-- ---------- teachers / teacher_consents / class_teachers ----------
+CREATE POLICY teachers_select ON teachers
+FOR SELECT USING (
+  app_is_platform_admin()
+  OR app_is_school_admin("schoolId")
+  OR app_is_school_member("schoolId")
+);
+CREATE POLICY teachers_write_school_admin ON teachers
+FOR ALL USING (app_is_platform_admin() OR app_is_school_admin("schoolId"))
+WITH CHECK (app_is_platform_admin() OR app_is_school_admin("schoolId"));
+
+CREATE POLICY class_teachers_select ON class_teachers
+FOR SELECT USING (
+  EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND (
+    app_is_platform_admin() OR app_is_school_admin(c."schoolId") OR app_is_class_member(c.id)
+  ))
+);
+CREATE POLICY class_teachers_write ON class_teachers
+FOR ALL USING (
+  EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND (
+    app_is_platform_admin() OR app_is_school_admin(c."schoolId") OR app_is_class_admin(c.id)
+  ))
+)
+WITH CHECK (
+  EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND (
+    app_is_platform_admin() OR app_is_school_admin(c."schoolId") OR app_is_class_admin(c.id)
+  ))
+);
+
+CREATE POLICY teacher_consents_select ON teacher_consents
+FOR SELECT USING (
+  EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND (
+    app_is_platform_admin() OR app_is_school_admin(t."schoolId") OR app_is_school_member(t."schoolId")
+  ))
+);
+CREATE POLICY teacher_consents_write ON teacher_consents
+FOR ALL USING (
+  EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND (
+    app_is_platform_admin() OR app_is_school_admin(t."schoolId")
+  ))
+)
+WITH CHECK (
+  EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND (
+    app_is_platform_admin() OR app_is_school_admin(t."schoolId")
+  ))
+);
+
+-- ---------- family_consent_requests ----------
+-- Accès public par token géré côté serveur (service role) ; ici on limite aux admins concernés.
+CREATE POLICY family_requests_select ON family_consent_requests
+FOR SELECT USING (
+  app_is_platform_admin()
+  OR "requestedById" = app_current_user_id()
+  OR EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND app_is_school_admin(t."schoolId"))
+);
+CREATE POLICY family_requests_insert ON family_consent_requests
+FOR INSERT WITH CHECK (
+  app_is_platform_admin()
+  OR EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND app_is_school_admin(t."schoolId"))
+);
+CREATE POLICY family_requests_update ON family_consent_requests
+FOR UPDATE USING (
+  app_is_platform_admin()
+  OR "requestedById" = app_current_user_id()
+  OR EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND app_is_school_admin(t."schoolId"))
+)
+WITH CHECK (
+  app_is_platform_admin()
+  OR "requestedById" = app_current_user_id()
+  OR EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND app_is_school_admin(t."schoolId"))
+);
+
+-- ---------- role_requests ----------
+CREATE POLICY role_requests_select ON role_requests
+FOR SELECT USING (
+  "userId" = app_current_user_id()
+  OR app_is_platform_admin()
+  OR ("classId" IS NOT NULL AND EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId")))
+  OR ("schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
+  OR ("roleType" = 'ADMIN_SCHOOL' AND app_is_platform_admin())
+);
+CREATE POLICY role_requests_insert ON role_requests
+FOR INSERT WITH CHECK (
+  "userId" = app_current_user_id()
+  AND (
+    ("roleType" = 'ADMIN_CLASS' AND "classId" IS NOT NULL AND app_is_class_member("classId"))
+    OR ("roleType" = 'ADMIN_SCHOOL' AND "schoolId" IS NOT NULL AND app_is_school_member("schoolId"))
+  )
+);
+CREATE POLICY role_requests_update ON role_requests
+FOR UPDATE USING (
+  app_is_platform_admin()
+  OR "userId" = app_current_user_id() -- cancel
+  OR ("classId" IS NOT NULL AND EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId")))
+  OR ("roleType" = 'ADMIN_SCHOOL' AND app_is_platform_admin())
+)
+WITH CHECK (
+  app_is_platform_admin()
+  OR "userId" = app_current_user_id()
+  OR ("classId" IS NOT NULL AND EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId")))
+);
+
+-- ---------- role_assignments ----------
+CREATE POLICY role_assignments_select ON role_assignments
+FOR SELECT USING (
+  "userId" = app_current_user_id()
+  OR app_is_platform_admin()
+  OR ("classId" IS NOT NULL AND (app_is_class_member("classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))))
+  OR ("schoolId" IS NOT NULL AND (app_is_school_member("schoolId") OR app_is_school_admin("schoolId")))
+);
+CREATE POLICY role_assignments_insert ON role_assignments
+FOR INSERT WITH CHECK (
+  app_is_platform_admin()
+  OR ("role" IN ('ADMIN_CLASS') AND "classId" IS NOT NULL AND EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId")))
+  OR ("role" IN ('CO_ADMIN_CLASS') AND "classId" IS NOT NULL AND app_is_class_admin("classId"))
+  OR ("role" IN ('ADMIN_SCHOOL', 'CO_ADMIN_SCHOOL') AND "schoolId" IS NOT NULL AND app_is_platform_admin())
+);
+CREATE POLICY role_assignments_update ON role_assignments
+FOR UPDATE USING (
+  app_is_platform_admin()
+  OR ("classId" IS NOT NULL AND EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId")))
+  OR ("classId" IS NOT NULL AND app_is_class_admin("classId"))
+  OR ("userId" = app_current_user_id()) -- accept/decline own nomination
+)
+WITH CHECK (
+  app_is_platform_admin()
+  OR ("classId" IS NOT NULL AND EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId")))
+  OR ("classId" IS NOT NULL AND app_is_class_admin("classId"))
+  OR ("userId" = app_current_user_id())
+);
+
+-- ---------- walls ----------
+CREATE POLICY walls_select ON walls
+FOR SELECT USING (
+  app_is_platform_admin()
+  OR (type = 'GLOBAL' AND state IN ('ACTIVE','READ_ONLY') AND visibility = 'SITE_PUBLIC')
+  OR (type = 'SCHOOL' AND "schoolId" IS NOT NULL AND (
+      app_is_school_admin("schoolId") OR
+      (state IN ('ACTIVE','READ_ONLY') AND (visibility = 'SITE_PUBLIC' OR (visibility = 'LYCEE_ONLY' AND app_is_school_member("schoolId"))))
+  ))
+  OR (type = 'CLASS_PUBLIC' AND "classId" IS NOT NULL AND (
+      app_is_class_admin("classId")
+      OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+      OR (state IN ('ACTIVE','READ_ONLY') AND (
+            visibility = 'SITE_PUBLIC'
+            OR (visibility = 'LYCEE_ONLY' AND EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_member(c."schoolId")))
+            OR visibility = 'LINK_ONLY' -- token validated in app layer
+      ))
+  ))
+  OR (type = 'CLASS_PRIVATE' AND "classId" IS NOT NULL AND (
+      app_is_class_member("classId")
+      OR app_is_class_admin("classId")
+      OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+  ))
+);
+CREATE POLICY walls_insert ON walls
+FOR INSERT WITH CHECK (
+  app_is_platform_admin()
+  OR (type IN ('CLASS_PRIVATE','CLASS_PUBLIC') AND "classId" IS NOT NULL AND (app_is_class_admin("classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))))
+  OR (type = 'SCHOOL' AND "schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
+);
+CREATE POLICY walls_update ON walls
+FOR UPDATE USING (
+  app_is_platform_admin()
+  OR (type IN ('CLASS_PRIVATE','CLASS_PUBLIC') AND "classId" IS NOT NULL AND (app_is_class_admin("classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))))
+  OR (type = 'SCHOOL' AND "schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
+)
+WITH CHECK (
+  app_is_platform_admin()
+  OR (type IN ('CLASS_PRIVATE','CLASS_PUBLIC') AND "classId" IS NOT NULL AND (app_is_class_admin("classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))))
+  OR (type = 'SCHOOL' AND "schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
+);
+
+CREATE POLICY wall_state_changes_select ON wall_state_changes
+FOR SELECT USING (
+  app_is_platform_admin()
+  OR EXISTS (SELECT 1 FROM walls w WHERE w.id = "wallId" AND (
+    (w."classId" IS NOT NULL AND (app_is_class_member(w."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = w."classId" AND app_is_school_admin(c."schoolId"))))
+    OR (w."schoolId" IS NOT NULL AND app_is_school_member(w."schoolId"))
+    OR w.type = 'GLOBAL'
+  ))
+);
+CREATE POLICY wall_state_changes_insert ON wall_state_changes
+FOR INSERT WITH CHECK ("changedById" = app_current_user_id());
+
+-- ---------- media ----------
+CREATE POLICY media_select ON media
+FOR SELECT USING (
+  app_is_platform_admin()
+  OR "uploadedById" = app_current_user_id()
+  OR app_is_class_admin("classId")
+  OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+  OR (status IN ('APPROVED','PUBLISHED') AND "deletedAt" IS NULL AND (
+      (visibility = 'PRIVATE' AND app_is_class_member("classId"))
+      OR (visibility = 'PUBLIC' AND EXISTS (
+          SELECT 1 FROM media_wall_placements mwp
+          JOIN walls w ON w.id = mwp."wallId"
+          WHERE mwp."mediaId" = media.id AND mwp."isVisible" = true
+            AND w.state IN ('ACTIVE','READ_ONLY')
+      ))
+  ))
+);
+CREATE POLICY media_insert ON media
+FOR INSERT WITH CHECK (
+  "uploadedById" = app_current_user_id()
+  AND app_is_class_member("classId")
+);
+CREATE POLICY media_update ON media
+FOR UPDATE USING (
+  "uploadedById" = app_current_user_id()
+  OR app_is_class_admin("classId")
+  OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+  OR app_is_platform_admin()
+)
+WITH CHECK (
+  "uploadedById" = app_current_user_id()
+  OR app_is_class_admin("classId")
+  OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+  OR app_is_platform_admin()
+);
+
+-- ---------- media_wall_placements ----------
+CREATE POLICY placements_select ON media_wall_placements
+FOR SELECT USING (
+  EXISTS (SELECT 1 FROM walls w WHERE w.id = "wallId" AND (
+    app_is_platform_admin()
+    OR (w.type = 'CLASS_PRIVATE' AND w."classId" IS NOT NULL AND (app_is_class_member(w."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = w."classId" AND app_is_school_admin(c."schoolId"))))
+    OR (w.type = 'CLASS_PUBLIC' AND w.state IN ('ACTIVE','READ_ONLY'))
+    OR (w.type IN ('SCHOOL','GLOBAL') AND w.state IN ('ACTIVE','READ_ONLY'))
+  ))
+);
+CREATE POLICY placements_write ON media_wall_placements
+FOR ALL USING (
+  EXISTS (SELECT 1 FROM walls w WHERE w.id = "wallId" AND (
+    app_is_platform_admin()
+    OR (w."classId" IS NOT NULL AND (app_is_class_admin(w."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = w."classId" AND app_is_school_admin(c."schoolId"))))
+    OR (w."schoolId" IS NOT NULL AND app_is_school_admin(w."schoolId"))
+  ))
+)
+WITH CHECK (
+  EXISTS (SELECT 1 FROM walls w WHERE w.id = "wallId" AND (
+    app_is_platform_admin()
+    OR (w."classId" IS NOT NULL AND (app_is_class_admin(w."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = w."classId" AND app_is_school_admin(c."schoolId"))))
+    OR (w."schoolId" IS NOT NULL AND app_is_school_admin(w."schoolId"))
+  ))
+);
+
+-- ---------- face detections / tags ----------
+CREATE POLICY face_detections_select ON face_detections
+FOR SELECT USING (
+  EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (
+    m."uploadedById" = app_current_user_id() OR app_is_class_admin(m."classId") OR app_is_platform_admin()
+    OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId"))
+  ))
+);
+CREATE POLICY face_detections_insert_service ON face_detections
+FOR INSERT WITH CHECK (app_is_platform_admin() OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND app_is_class_admin(m."classId")));
+
+CREATE POLICY tag_suggestions_select ON media_tag_suggestions
+FOR SELECT USING (
+  "suggestedUserId" = app_current_user_id()
+  OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (m."uploadedById" = app_current_user_id() OR app_is_class_admin(m."classId") OR app_is_class_member(m."classId")))
+  OR app_is_platform_admin()
+);
+CREATE POLICY tag_suggestions_update_own ON media_tag_suggestions
+FOR UPDATE USING (
+  "suggestedUserId" = app_current_user_id()
+  OR app_is_platform_admin()
+  OR EXISTS (SELECT 1 FROM media m WHERE m.id = media_tag_suggestions."mediaId" AND app_is_class_admin(m."classId"))
+)
+WITH CHECK (
+  "suggestedUserId" = app_current_user_id()
+  OR app_is_platform_admin()
+  OR EXISTS (SELECT 1 FROM media m WHERE m.id = media_tag_suggestions."mediaId" AND app_is_class_admin(m."classId"))
+);
+CREATE POLICY tag_suggestions_insert ON media_tag_suggestions
+FOR INSERT WITH CHECK (app_is_platform_admin() OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR m."uploadedById" = app_current_user_id())));
+
+CREATE POLICY media_tags_select ON media_tags
+FOR SELECT USING (EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_member(m."classId") OR app_is_platform_admin())));
+CREATE POLICY media_tags_insert ON media_tags
+FOR INSERT WITH CHECK ("createdById" = app_current_user_id());
+CREATE POLICY media_tags_delete ON media_tags
+FOR DELETE USING (
+  "createdById" = app_current_user_id()
+  OR app_is_platform_admin()
+  OR EXISTS (SELECT 1 FROM media m WHERE m.id = media_tags."mediaId" AND app_is_class_admin(m."classId"))
+);
+
+-- ---------- comments ----------
+CREATE POLICY comments_select ON comments
+FOR SELECT USING (
+  status = 'VISIBLE'
+  OR "authorId" = app_current_user_id()
+  OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR app_is_platform_admin()))
+);
+CREATE POLICY comments_insert ON comments
+FOR INSERT WITH CHECK (
+  "authorId" = app_current_user_id()
+  AND EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND app_is_class_member(m."classId") AND m.status IN ('APPROVED','PUBLISHED'))
+);
+CREATE POLICY comments_update ON comments
+FOR UPDATE USING (
+  "authorId" = app_current_user_id()
+  OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR app_is_platform_admin()))
+)
+WITH CHECK (
+  "authorId" = app_current_user_id()
+  OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR app_is_platform_admin()))
+);
+
+-- ---------- reconstructions ----------
+CREATE POLICY reconstructions_select ON reconstructions
+FOR SELECT USING (
+  app_is_platform_admin()
+  OR app_is_class_admin("classId")
+  OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+  OR (status = 'PUBLISHED' AND app_is_class_member("classId"))
+);
+CREATE POLICY reconstructions_insert ON reconstructions
+FOR INSERT WITH CHECK (app_is_class_admin("classId") AND "createdById" = app_current_user_id());
+CREATE POLICY reconstructions_update ON reconstructions
+FOR UPDATE USING (
+  app_is_platform_admin()
+  OR app_is_class_admin("classId")
+)
+WITH CHECK (
+  app_is_platform_admin()
+  OR app_is_class_admin("classId")
+);
+
+CREATE POLICY reconstruction_participants_select ON reconstruction_participants
+FOR SELECT USING (
+  EXISTS (SELECT 1 FROM reconstructions r WHERE r.id = "reconstructionId" AND (
+    app_is_platform_admin() OR app_is_class_admin(r."classId") OR (r.status = 'PUBLISHED' AND app_is_class_member(r."classId"))
+  ))
+);
+CREATE POLICY reconstruction_participants_write ON reconstruction_participants
+FOR ALL USING (
+  EXISTS (SELECT 1 FROM reconstructions r WHERE r.id = "reconstructionId" AND (app_is_class_admin(r."classId") OR app_is_platform_admin()))
+)
+WITH CHECK (
+  EXISTS (SELECT 1 FROM reconstructions r WHERE r.id = "reconstructionId" AND (app_is_class_admin(r."classId") OR app_is_platform_admin()))
+);
+
+-- ---------- teacher_votes ----------
+CREATE POLICY teacher_votes_select ON teacher_votes
+FOR SELECT USING (app_is_class_member("classId") OR app_is_class_admin("classId") OR app_is_platform_admin());
+CREATE POLICY teacher_votes_insert ON teacher_votes
+FOR INSERT WITH CHECK ("voterUserId" = app_current_user_id() AND app_is_class_member("classId"));
+CREATE POLICY teacher_votes_delete ON teacher_votes
+FOR DELETE USING ("voterUserId" = app_current_user_id() OR app_is_platform_admin());
+
+-- ---------- reports / moderation ----------
+CREATE POLICY reports_select ON reports
+FOR SELECT USING (
+  "reporterId" = app_current_user_id()
+  OR "handledById" = app_current_user_id()
+  OR app_is_platform_admin()
+  OR ("mediaId" IS NOT NULL AND EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId")))))
+);
+CREATE POLICY reports_insert ON reports
+FOR INSERT WITH CHECK ("reporterId" = app_current_user_id());
+CREATE POLICY reports_update ON reports
+FOR UPDATE USING (
+  app_is_platform_admin()
+  OR "handledById" = app_current_user_id()
+  OR ("mediaId" IS NOT NULL AND EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId")))))
+)
+WITH CHECK (
+  app_is_platform_admin()
+  OR "handledById" = app_current_user_id()
+  OR ("mediaId" IS NOT NULL AND EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId")))))
+);
+
+CREATE POLICY moderation_actions_select ON moderation_actions
+FOR SELECT USING (
+  app_is_platform_admin()
+  OR "actorId" = app_current_user_id()
+);
+CREATE POLICY moderation_actions_insert ON moderation_actions
+FOR INSERT WITH CHECK ("actorId" = app_current_user_id());
+
+-- ---------- audit_logs ----------
+-- Lecture restreinte ; écriture via service/app transaction.
+CREATE POLICY audit_logs_select ON audit_logs
+FOR SELECT USING (
+  app_is_platform_admin()
+  OR ("schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
+  OR ("classId" IS NOT NULL AND (app_is_class_admin("classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))))
+  OR ("actorId" = app_current_user_id())
+);
+CREATE POLICY audit_logs_insert ON audit_logs
+FOR INSERT WITH CHECK (
+  "actorId" = app_current_user_id() OR app_is_platform_admin()
+);
+
+-- ---------- notifications ----------
+CREATE POLICY notifications_select ON notifications
+FOR SELECT USING ("userId" = app_current_user_id() OR app_is_platform_admin());
+CREATE POLICY notifications_update ON notifications
+FOR UPDATE USING ("userId" = app_current_user_id())
+WITH CHECK ("userId" = app_current_user_id());
+CREATE POLICY notifications_insert ON notifications
+FOR INSERT WITH CHECK (app_is_platform_admin() OR "userId" = app_current_user_id());
+
+-- ---------- ethics charter ----------
+CREATE POLICY charter_versions_select ON ethics_charter_versions
+FOR SELECT USING (isActive = true OR app_is_platform_admin());
+CREATE POLICY charter_versions_write ON ethics_charter_versions
+FOR ALL USING (app_is_platform_admin()) WITH CHECK (app_is_platform_admin());
+
+CREATE POLICY charter_acceptances_select ON charter_acceptances
+FOR SELECT USING ("userId" = app_current_user_id() OR app_is_platform_admin());
+CREATE POLICY charter_acceptances_insert ON charter_acceptances
+FOR INSERT WITH CHECK ("userId" = app_current_user_id());
+
+-- ---------- vector_documents (ChromaDB sync metadata) ----------
+ALTER TABLE vector_documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE vector_documents FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY vector_documents_select_admin ON vector_documents
+FOR SELECT USING (app_is_platform_admin());
+
+CREATE POLICY vector_documents_write_service ON vector_documents
+FOR ALL USING (app_is_platform_admin())
+WITH CHECK (app_is_platform_admin());
+-- Note: en production, l'écriture est faite par le service role (BYPASSRLS) / worker.
+
+-- ---------- media_promotions ----------
+ALTER TABLE media_promotions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE media_promotions FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY media_promotions_select ON media_promotions
+FOR SELECT USING (
+  app_is_platform_admin()
+  OR "requestedById" = app_current_user_id()
+  OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId"))))
+);
+CREATE POLICY media_promotions_insert ON media_promotions
+FOR INSERT WITH CHECK ("requestedById" = app_current_user_id());
+CREATE POLICY media_promotions_update ON media_promotions
+FOR UPDATE USING (
+  app_is_platform_admin()
+  OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId"))))
+);
