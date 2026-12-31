@@ -14,16 +14,16 @@
 
 ## 1. Provisionnement prod (BLOQUANT ABSOLU) — priorité 1
 **Dépendances** : aucune. **Débloque** : 2, 3, 4, 5.  
-**Statut actuel** : 🟡 **partiel** (DB locale/seed OK ; provisionnement prod cloud à confirmer).
+**Statut actuel** : 🟡 **partiel** (DB Neon + migrations/RLS/seed prouvés ; R2/secrets/domaine à confirmer ; statut prod vs staging à confirmer).
 
 ### 1.1 Base de données (Neon / Postgres prod)
-- [ ] DB prod provisionnée (Neon branche `main` ou Postgres managé équivalent)
-- [ ] `DATABASE_URL` (pooler) + `DIRECT_URL` (direct) créés
-- [ ] Migrations appliquées sur prod (`npx prisma migrate deploy`)
-- [ ] `prisma/rls.sql` appliqué sur prod
-- [ ] Connexion vérifiée (`SELECT 1`)
-- [x] **Local (preuve partielle)** : migrations appliquées + RLS appliquée sur DB locale PgAdmin (`lycena`)
-- [x] **Local (preuve partielle)** : `npm run prisma:seed:pilot` exécuté avec succès (Victor Hugo Paris 2005 TS2, Lycée Pilote Tunis 1995 TC) — 2026-12-31
+- [x] DB Neon provisionnée (endpoint `ep-winter-base-bn19qp7g...neon.tech`, DB `neondb`) — **à confirmer : prod go-live ou staging**
+- [x] `DATABASE_URL` (pooler) + `DIRECT_URL` présents dans `.env` (Neon) — ⚠️ vérifier que `DIRECT_URL` est bien l’endpoint direct (non-pooler) pour migrations
+- [x] Migrations appliquées (`npx prisma migrate deploy`) — 2026-12-31 : 0001_init, 0002_add_vector_documents, 0003_add_media_promotions, 0004_add_excluded_from_reconstitution ✅
+- [x] `prisma/rls.sql` appliqué (`npx prisma db execute --file prisma/rls.sql --schema prisma/schema.prisma`) — 2026-12-31 ✅
+- [x] Connexion vérifiée (`SELECT 1` via `prisma db execute --stdin`) — 2026-12-31 ✅
+- [x] Seed pilote exécuté sur Neon — 2026-12-31 : `Seeded: Lycée Victor Hugo (Paris) / Terminale S2 2005` ; `Seeded: Lycée Pilote (Tunis) / Terminale C 1995` ✅
+- [x] **Local (preuve partielle antérieure)** : migrations+RLS+seed sur DB locale PgAdmin (`lycena`) — 2026-12-31
 
 ### 1.2 Stockage média (Cloudflare R2)
 - [ ] Bucket prod créé (`lycena-media-prod`)
