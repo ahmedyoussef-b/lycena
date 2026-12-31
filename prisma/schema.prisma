@@ -244,6 +244,7 @@ model User {
   isPlatformAdmin Boolean  @default(false)
   isDeleted      Boolean   @default(false)
   deletedAt      DateTime?
+  excludedFromReconstitution Boolean @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

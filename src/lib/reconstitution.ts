@@ -18,6 +18,11 @@ export type ReconstitutionOutput = {
   metadata: Record<string, unknown>;
 };
 
+export function isEligibleForReconstitution(user: { isDeleted?: boolean; excludedFromReconstitution?: boolean } | null | undefined) {
+  if (!user) return false;
+  return !user.isDeleted && !user.excludedFromReconstitution;
+}
+
 export async function generateReconstitution(input: ReconstitutionInput): Promise<ReconstitutionOutput> {
   const mode = (process.env.RECONSTITUTION_MODE ?? 'mock') as 'mock' | 'replicate' | 'local';
 

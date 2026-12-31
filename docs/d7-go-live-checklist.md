@@ -73,7 +73,8 @@
 
 - [x] Route/service export données utilisateur (JSON) implémenté (`GET /api/account/export`)
 - [x] Route/service suppression compte (anonymisation PII + invalidation sessions/accounts) implémenté (`DELETE /api/account`)
-- [ ] Effacement déclenche retrait/régénération reconstitutions futures (ou marqueur de retrait) selon design — **delta restant**
+- [x] L1 — exclusion des comptes anonymisés des reconstitutions futures (marqueur `excludedFromReconstitution` + filtre + tests)
+- [ ] L2 — invalidation/régénération des reconstitutions en cache (P2 post-go-live, seulement si artefacts persistés existent)
 - [x] E2E ciblé ajouté (`tests/e2e/f6-gdpr.spec.ts`)
 - [ ] Preuve CI verte
 - [ ] Matrice US-E10 passée à ✅ avec preuve

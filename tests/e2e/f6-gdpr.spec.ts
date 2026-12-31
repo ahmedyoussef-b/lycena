@@ -25,6 +25,7 @@ test.describe('F6 — RGPD (US-E10)', () => {
     const updated = await db.user.findUnique({ where: { id: user.id } });
     expect(updated).toBeTruthy();
     expect(updated!.isDeleted).toBe(true);
+    expect(updated!.excludedFromReconstitution).toBe(true);
     expect(updated!.email).toBe(`deleted-${user.id}@invalid.local`);
     expect(updated!.name).toBe('Utilisateur supprimé');
 

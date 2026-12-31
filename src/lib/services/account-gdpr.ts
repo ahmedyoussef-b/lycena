@@ -66,7 +66,7 @@ export async function anonymizeAccount(userId: string) {
     await tx.account.deleteMany({ where: { userId } });
     await tx.verificationToken.deleteMany({ where: { identifier: user.email } });
 
-    // Anonymize PII
+    // Anonymize PII + exclude from future reconstitutions (L1)
     const updated = await tx.user.update({
       where: { id: userId },
       data: {
@@ -78,8 +78,9 @@ export async function anonymizeAccount(userId: string) {
         hashedPassword: null,
         isDeleted: true,
         deletedAt: new Date(),
+        excludedFromReconstitution: true,
       },
-      select: { id: true, email: true, isDeleted: true, deletedAt: true },
+      select: { id: true, email: true, isDeleted: true, deletedAt: true, excludedFromReconstitution: true },
     });
 
     return { alreadyDeleted: false, user: updated };
