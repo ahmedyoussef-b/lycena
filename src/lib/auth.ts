@@ -10,6 +10,7 @@ const enableTestAuth = process.env.ENABLE_TEST_AUTH === 'true';
 
 // D-15: Google + GitHub. D-16: magic link via Resend.
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  trustHost: true,
   adapter: PrismaAdapter(prisma),
   // Credentials provider requires JWT sessions; use JWT only for test/CI.
   session: { strategy: enableTestAuth ? 'jwt' : 'database' },
