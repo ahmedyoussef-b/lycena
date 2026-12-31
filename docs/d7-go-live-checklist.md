@@ -13,7 +13,8 @@
 ---
 
 ## 1. Provisionnement prod (BLOQUANT ABSOLU) — priorité 1
-**Dépendances** : aucune. **Débloque** : 2, 3, 4, 5.
+**Dépendances** : aucune. **Débloque** : 2, 3, 4, 5.  
+**Statut actuel** : 🟡 **partiel** (DB locale/seed OK ; provisionnement prod cloud à confirmer).
 
 ### 1.1 Base de données (Neon / Postgres prod)
 - [ ] DB prod provisionnée (Neon branche `main` ou Postgres managé équivalent)
@@ -21,6 +22,8 @@
 - [ ] Migrations appliquées sur prod (`npx prisma migrate deploy`)
 - [ ] `prisma/rls.sql` appliqué sur prod
 - [ ] Connexion vérifiée (`SELECT 1`)
+- [x] **Local (preuve partielle)** : migrations appliquées + RLS appliquée sur DB locale PgAdmin (`lycena`)
+- [x] **Local (preuve partielle)** : `npm run prisma:seed:pilot` exécuté avec succès (Victor Hugo Paris 2005 TS2, Lycée Pilote Tunis 1995 TC) — 2026-12-31
 
 ### 1.2 Stockage média (Cloudflare R2)
 - [ ] Bucket prod créé (`lycena-media-prod`)
@@ -44,8 +47,8 @@
 
 ### 1.5 Preuves attendues
 - [ ] Captures console (Neon/R2/Resend/Upstash/Vercel) archivées
-- [ ] `.env.example` à jour (diff committé)
-- [ ] `docs/d7-provisioning-secrets.md` complété (sans valeurs secrètes)
+- [x] `.env.example` à jour (diff committé)
+- [x] `docs/d7-provisioning-secrets.md` complété (sans valeurs secrètes)
 
 ---
 
