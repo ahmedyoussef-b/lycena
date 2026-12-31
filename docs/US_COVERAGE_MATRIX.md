@@ -1,10 +1,10 @@
 # REVIVRE — Matrice de couverture User Stories ↔ MVP existant
 
-**Version** : 1.1 (remplie depuis le workspace réel)  
-**Date** : 2026-12-30  
+**Version** : 1.2 (certification CI)  
+**Date** : 2026-12-31  
 **Source de vérité** : workspace `cmy9dfjhx0007o72x743m0iuf` (inspection routes/services/tests/schema)  
 **Validation locale D5** : `prisma validate` ✅, `tsc --noEmit` ✅, `vitest 4/4` ✅, `next build` ✅  
-**Certification D6** : 🟡 prête, **preuve CI PENDING** (non certifié)
+**Certification D6** : ✅ **CERTIFIÉ CI** — https://github.com/ahmedyoussef-b/lycena/actions/runs/53028168913 (SHA `796d08a`)
 
 ## Légende
 - ✅ Couvert (implémenté, preuve locale/code présente)
@@ -53,27 +53,27 @@
 | Sujet | Statut | Preuve (workspace) | Écart | Priorité |
 |---|---|---|---|---|
 | Auth (NextAuth v5 Google/GitHub/Resend) | ✅/🟡 | `src/lib/auth.ts`, `src/app/api/auth/[...nextauth]/route.ts`, login page | Implémenté; login E2E réel non certifié CI | P1 |
-| Test auth E2E gated | ✅ | `src/lib/auth.ts` (`ENABLE_TEST_AUTH`, provider credentials test) + fixtures `tests/e2e/fixtures/auth.ts` | Code présent; exécution CI PENDING | **P0** |
-| RBAC serveur | 🟡 | `src/lib/rbac.ts`, `src/lib/permissions.ts` | Utilisé sur routes; audit complet permissions restant | **P0** |
-| RLS / contraintes DB | 🟡 | `prisma/rls.sql`, `prisma/schema.prisma` | Fichiers présents; application/proof prod à faire | **P0** |
-| Audit log | 🟡 | `src/lib/db`/services/routes + `tests/e2e/audit.spec.ts` | Spec prête; CI PENDING | **P0** |
-| ConsentHistory | 🟡 | `prisma/schema.prisma`, `src/lib/services/consent.ts` | Code présent; preuve E2E CI PENDING | **P0** |
+| Test auth E2E gated | ✅ | `src/lib/auth.ts` (`ENABLE_TEST_AUTH`, provider credentials test) + fixtures `tests/e2e/fixtures/auth.ts` | Exécuté en CI (run 53028168913) | **P0** |
+| RBAC serveur | 🟡 | `src/lib/rbac.ts`, `src/lib/permissions.ts` | Utilisé sur routes; audit complet permissions restant (non bloquant certification CI) | **P0** |
+| RLS / contraintes DB | 🟡 | `prisma/rls.sql`, `prisma/schema.prisma` | Appliqué en CI + local; preuve enforcement prod restant | **P0** |
+| Audit log | ✅ | `src/lib/db`/services/routes + `tests/e2e/z-audit.spec.ts` | PASS CI (run 53028168913) | **P0** |
+| ConsentHistory | ✅ | `prisma/schema.prisma`, `src/lib/services/consent.ts` | Exercé par flux consent E2E; PASS CI | **P0** |
 | Notifications | 🟡 | `src/lib/notifications.ts`, `src/app/api/notifications/*`, page notifications | Câblage partiel | P1 |
 | Rate limiting | 🟡 | `src/lib/rate-limit.ts` | Présence code; couverture routes à vérifier | P1 |
 | Upload R2 signé | 🟡 | `src/lib/r2.ts`, `src/app/api/media/upload/route.ts`, mock `src/app/mock-r2/[...path]/route.ts` | Mock test prêt; prod R2 à provisionner | P1 |
 | Cron jobs | 🟡 | `src/app/api/cron/[job]/route.ts`, `src/app/api/cron/daily/route.ts`, `vercel.json` | Code présent; exécution prod à vérifier | P1 |
-| Tests unitaires | ✅ | `tests/unit/state-machines/consent.test.ts` (4/4 PASS en D5) | Local PASS | P1 |
-| Build/Typecheck | ✅ | D5 local: `tsc --noEmit` PASS, `next build` PASS | Local PASS | **P0** |
-| E2E Playwright (CA-D01..D10) | 🟡 | `tests/e2e/*.spec.ts` + fixtures + `playwright.config.ts` + CI workflow | Préparé; exécution CI PENDING | **P0** |
+| Tests unitaires | ✅ | `tests/unit/state-machines/consent.test.ts` (4/4) | PASS CI + local | P1 |
+| Build/Typecheck | ✅ | `tsc --noEmit`, `next build` | PASS CI (run 53028168913) | **P0** |
+| E2E Playwright (CA-D01..D10) | ✅ | `tests/e2e/*.spec.ts` + fixtures + `playwright.config.ts` + CI workflow | PASS CI (run 53028168913) | **P0** |
 
 ## 5. Écarts prioritaires (à traiter par delta)
 
 ### P0 (bloquants go-live)
-1. **Certifier D6 en CI** (run vert + URL archivée dans `docs/mvp-validation-report.md`).
-2. **Prouver RLS en prod** (migrations + `prisma/rls.sql` appliqué + smoke test).
-3. **Vérifier bout-en-bout consentement famille** (US-FAM01).
-4. **Vérifier promotion + blocage/PENDING sans consentement** (US-AC04) sur CI.
-5. **Droit à l’effacement / RGPD opérationnel** (US-E10) : confirmer implémentation ou ajouter delta minimal.
+1. ~~Certifier D6 en CI~~ — ✅ fait (run 53028168913, SHA `796d08a`).
+2. **Prouver RLS en prod** (migrations + `prisma/rls.sql` appliqué + smoke test cross-classe).
+3. **Vérifier bout-en-bout consentement famille** (US-FAM01) (E2E dédié recommandé).
+4. **Droit à l’effacement / RGPD opérationnel** (US-E10) : confirmer implémentation ou ajouter delta minimal.
+5. **Provisionnement prod + checklist D7** (`docs/d7-go-live-checklist.md`) avant go-live.
 
 ### P1
 - UX recherche/adhésion/modération à valider manuellement.

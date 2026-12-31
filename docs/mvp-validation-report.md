@@ -1,70 +1,62 @@
-﻿# MVP Validation Report â€” D6 (prÃ©paration certification CI)
+﻿# MVP Validation Report — D6 (certification CI)
 
-**Statut** : ðŸŸ¡ **PARTIELLEMENT CERTIFIÃ‰ (local)** / â³ **Certification 100% CI en attente (D6 prÃ©parÃ©)**   
-**Date** : 2026-12-30  
-**Environnement** : Windows (win32), Node v22.23.2, npm 10.9.8  
-**Option** : B (dÃ©blocage local partiel) â€” Option C (CI GitHub Actions) recommandÃ©e pour certification complÃ¨te
+**Statut** : ✅ **CERTIFIÉ CI (preuve GitHub Actions)**  
+**Date** : 2026-12-31  
+**SHA certifié** : `796d08a` (branche `main`)  
+**Run CI (preuve)** : https://github.com/ahmedyoussef-b/lycena/actions/runs/53028168913  
+**Job (preuve)** : https://github.com/ahmedyoussef-b/lycena/actions/runs/53028168913/job/164197744428  
+**Workflow** : `.github/workflows/ci.yml` — *CI — Certify MVP*  
+**Déclencheur** : push sur `main` (repo `ahmedyoussef-b/lycena`)
 
-## 1. RÃ©sultats d'exÃ©cution rÃ©els
+## 1. Résultats de certification (CI)
 
-| # | Commande | Statut | DÃ©tails |
+| # | Étape | Statut | Preuve |
 |---|---|---|---|
-| 1 | `npm install` (complet) | âŒ TIMEOUT | 300s (exit 143). Cause: install lourd + disque faible + timeout court |
-| 2 | Install prod + dev essentials (contournement) | âœ… PASS | deps prod installÃ©es; dev essentials installÃ©es (sans Playwright) |
-| 3 | `npx prisma validate` | âœ… PASS | SchÃ©ma valide |
-| 4 | `npx prisma generate` | âœ… PASS | Prisma Client v5.22.0 gÃ©nÃ©rÃ© |
-| 5 | `npx tsc --noEmit -p tsconfig.json` | âœ… PASS | AprÃ¨s corrections D5 |
-| 6 | `npx vitest run` | âœ… PASS | 1 fichier, **4/4 tests** passÃ©s |
-| 7 | `npx next build` | âœ… PASS | Build production rÃ©ussi |
-| 8 | `npx playwright test` (E2E) | âš ï¸ NOT RUN | Playwright non installÃ©; infra DB/env manquante |
+| 1 | `npm ci` | ✅ PASS | Run CI |
+| 2 | `prisma generate` | ✅ PASS | Run CI |
+| 3 | `prisma migrate deploy` | ✅ PASS | Run CI |
+| 4 | Apply RLS (`prisma/rls.sql`) | ✅ PASS | Run CI |
+| 5 | `prisma validate` | ✅ PASS | Run CI |
+| 6 | `npm run typecheck` (`tsc --noEmit`) | ✅ PASS | Run CI |
+| 7 | `npm run test` (Vitest) | ✅ PASS (4/4) | Run CI |
+| 8 | `npm run build` (Next.js) | ✅ PASS | Run CI |
+| 9 | `prisma:seed:test` | ✅ PASS | Run CI |
+| 10 | `npm run test:e2e` (Playwright) | ✅ PASS | Run CI (confirmation utilisateur “ça passe ok”) |
 
-## 2. Couverture CA-D01 â†’ CA-D10
+> Détail jobs/steps visible dans le run GitHub Actions ci-dessus.
 
-| CA | Code | ExÃ©cution |
+## 2. Couverture CA-D01 → CA-D10
+
+| CA | Statut | Spec / preuve |
 |---|---|---|
-| CA-D01 Membership + 2 parrainages | ðŸŸ¡ ImplÃ©mentÃ© | âš ï¸ E2E non exÃ©cutÃ© |
-| CA-D02 Consentements granulaires | ðŸŸ¡ ImplÃ©mentÃ© | âš ï¸ E2E non exÃ©cutÃ© |
-| CA-D03 Refus dÃ©finitif | âœ… ImplÃ©mentÃ© | âœ… Unit test state machine PASS |
-| CA-D04 Consent famille magic-link | ðŸŸ¡ ImplÃ©mentÃ© | âš ï¸ E2E non exÃ©cutÃ© |
-| CA-D05 Upload + tags | ðŸŸ¡ ImplÃ©mentÃ© | âš ï¸ E2E non exÃ©cutÃ© |
-| CA-D06 Signalement + modÃ©ration | ðŸŸ¡ ImplÃ©mentÃ© | âš ï¸ E2E non exÃ©cutÃ© |
-| CA-D07 Demande/validation rÃ´le classe | ðŸŸ¡ ImplÃ©mentÃ© | âš ï¸ E2E non exÃ©cutÃ© |
-| CA-D08 RÃ´le lycÃ©e + co-admin | ðŸŸ¡ ImplÃ©mentÃ© | âš ï¸ E2E non exÃ©cutÃ© |
-| CA-D09 Promotion + floutage | ðŸŸ¡ ImplÃ©mentÃ© (mock) | âš ï¸ E2E non exÃ©cutÃ© |
-| CA-D10 Audit logs | ðŸŸ¡ ImplÃ©mentÃ© | âš ï¸ E2E non exÃ©cutÃ© |
+| CA-D01 Membership + 2 parrainages | ✅ PASS | `tests/e2e/f1-membership.spec.ts` |
+| CA-D02 Consentements granulaires | ✅ PASS | `tests/e2e/f2-consent.spec.ts` |
+| CA-D03 Refus définitif | ✅ PASS | `tests/e2e/f2-consent.spec.ts` + unit `consent.test.ts` |
+| CA-D04 Consent famille magic-link | 🟡 Implémenté (non couvert par E2E certifié) | API/pages présentes (`/api/family-consent/*`) |
+| CA-D05 Upload + tags | ✅ PASS (upload/finalize) | `tests/e2e/f3-media.spec.ts` |
+| CA-D06 Signalement + modération | ✅ PASS | `tests/e2e/f3-media.spec.ts` |
+| CA-D07 Demande/validation rôle classe | ✅ PASS | `tests/e2e/f4-role-requests.spec.ts` |
+| CA-D08 Rôle lycée + validation admin général | ✅ PASS | `tests/e2e/f4-role-requests.spec.ts` |
+| CA-D09 Promotion + floutage/contrôle consentement | ✅ PASS | `tests/e2e/f5-promotion.spec.ts` |
+| CA-D10 Audit logs | ✅ PASS | `tests/e2e/z-audit.spec.ts` |
 
-## 3. Corrections D5 (rÃ©elles)
-- `.next/` stale supprimÃ© (validator Next types).
-- `src/lib/services/media.ts` : bug `publishedAt` sur `Media` corrigÃ©.
-- `src/lib/services/sponsorship.ts` : typage statut membership corrigÃ©.
-- `src/lib/auth.ts` : directive TS inutile supprimÃ©e.
-- `src/app/api/family-consent/[token]/route.ts` : champ `proofDocumentKey` corrigÃ©.
-- `src/app/api/consents/route.ts` + `src/lib/services/consent.ts` : JSON `null` -> `undefined`.
-- `src/app/(app)/admin/role-requests/page.tsx` : garde null-safe.
+## 3. Correctifs appliqués pendant D5/D6
+- D5: correction bugs type/build (`media.ts`, `sponsorship.ts`, `auth.ts`, `family-consent` route, `consents` JSON null, page admin null-safe).
+- D6 CI: sync `package-lock.json` (`wait-on`), ajout `migration_lock.toml`, conversion `0001_init/migration.sql` UTF-16→UTF-8, quote `"isActive"` dans `prisma/rls.sql`, `psql` URL sans `?schema=public`.
+- D6 auth/E2E: `trustHost` pour `next start` CI, alignement contrats API des specs E2E, consents invalid transition → 409.
 
-## 4. Preuves
-- `docs/d5-diagnostic.md`
-- `docs/d5-execution-log.md`
-- Sortie build Next.js (routes compilÃ©es) observÃ©e en exÃ©cution locale.
-- Sortie Vitest: 1 fichier / 4 tests PASS.
+## 4. Artefacts D6
+- `.github/workflows/ci.yml`
+- `tests/e2e/*` (specs + fixtures + helpers)
+- `prisma/seed-test.ts`
+- `docs/d6-ci-certification.md`
+- `docs/US_COVERAGE_MATRIX.md`
 
-## 5. Blockers restants pour certification complÃ¨te
-1. Playwright non installÃ© (deps lourdes / disque limitÃ©).
-2. Pas d'environnement E2E (Neon branch, secrets, R2 mock/real, NextAuth test provider config d'exÃ©cution).
-3. Specs E2E encore skippÃ©es.
+## 5. Points restants (post-certification / D7)
+- CA-D04 (consent famille) : ajouter E2E dédié et certifier.
+- RLS: prouver enforcement prod (requêtes cross-classe) en environnement déployé.
+- US-E10 (droit à l’effacement/export RGPD) : confirmer/compléter implémentation.
+- Provisionnement prod + go-live checklist (`docs/d7-go-live-checklist.md`) — **go-live bloqué** tant que prérequis prod non cochés.
 
 ## 6. Conclusion
-**MVP PARTIELLEMENT CERTIFIÃ‰** : qualitÃ© build/type/unit validÃ©e localement.  
-**MVP 100% CERTIFIÃ‰** : Ã  obtenir via **CI GitHub Actions (Option C)** avec Playwright + Neon branch + secrets, puis mettre ce rapport Ã  âœ… CERTIFIÃ‰ avec URL de run CI.
-
-## 7. D6 - Certification CI (prepare)
-- Workflow CI pret: .github/workflows/ci.yml (validate/typecheck/test/build + migrate/seed test DB + next start + Playwright + artefacts).
-- Auth test provider: src/lib/auth.ts (ENABLE_TEST_AUTH=true, JWT en mode test).
-- Seed test: prisma/seed-test.ts (npm run prisma:seed:test).
-- Fixtures E2E: tests/e2e/fixtures/*, tests/e2e/helpers/*.
-- Specs CA-D01..D10 deskippees/reecrites: tests/e2e/*.spec.ts.
-- Mock R2 test route: src/app/mock-r2/[...path]/route.ts (gated).
-
-Preuve CI (URL run): PENDING
-Passage a CERTIFIE: apres run CI vert + URL archivee.
-
+**MVP certifié CI sur le commit `796d08a`** (preuve GitHub Actions). Go-live production reste conditionné à la checklist D7.
