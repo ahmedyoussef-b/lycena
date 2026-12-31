@@ -1,63 +1,121 @@
 # Go-Live Checklist — REVIVRE (D7)
 
-> **GARDE-FOU BLOQUANT** : le go-live est interdit tant que D6 n'est pas certifié vert.
+> **GARDE-FOU BLOQUANT** : go-live interdit tant que les items 1–5 ne sont pas cochés avec preuve.
+> Ordre imposé : **risque × dépendance** (un item ne se clôture pas si sa dépendance ne l'est pas).
 
-## 🔒 Certification D6 (BLOQUANT)
-- [ ] Run CI `CI — Certify MVP` vert sur GitHub Actions
-- [ ] URL du run CI archivée dans `docs/mvp-validation-report.md`
-- [ ] `docs/mvp-validation-report.md` statut = ✅ CERTIFIÉ
-- [ ] 10/10 CA verts (CA-D01 → CA-D10)
+## 0. Pré-requis — D6 Certification CI (CLOTURÉ)
+- [x] Run CI `CI — Certify MVP` vert sur GitHub Actions
+- [x] URL du run archivée : https://github.com/ahmedyoussef-b/lycena/actions/runs/53028168913
+- [x] SHA certifié : `796d08a`
+- [x] `docs/mvp-validation-report.md` = ✅ CERTIFIÉ CI
+- [ ] 10/10 CA couverts en certif CI complète (CA-D04 famille reste à certifier en E2E dédié)
 
-## 🏗️ Infrastructure (BLOQUANT)
-- [ ] Neon branche `main` (prod) créée + migrations appliquées
-- [ ] Neon branche `test` (E2E) créée
-- [ ] Neon branche `preview` créée
-- [ ] RLS appliquée sur prod (`prisma/rls.sql`)
-- [ ] R2 bucket `lycena-media-prod` créé
-- [ ] Resend domaine `lycena.app` vérifié (SPF/DKIM/DMARC)
-- [ ] Upstash base `lycena-prod` créée
-- [ ] Sentry projet créé
-- [ ] Better Stack/UptimeRobot moniteur créé
-- [ ] Vercel projet + domaine `lycena.app` configuré
+---
 
-## ⚙️ Configuration Vercel (BLOQUANT)
-- [ ] Variables d'env prod/preview configurées
-- [ ] `ENABLE_TEST_AUTH=false` en production
-- [ ] `NEXTAUTH_URL=https://lycena.app`
-- [ ] `CRON_SECRET` configuré
-- [ ] Cron daily actif (`/api/cron/daily`)
+## 1. Provisionnement prod (BLOQUANT ABSOLU) — priorité 1
+**Dépendances** : aucune. **Débloque** : 2, 3, 4, 5.
 
-## 🌱 Seed pilote (BLOQUANT)
-- [ ] `npm run prisma:seed:pilot` exécuté sur DB prod
-- [ ] 2 promos seedées (Victor Hugo Paris 2005 TS2, Lycée Pilote Tunis 1995 TC)
-- [ ] Ambassadeurs recrutés (2-3 par promo)
-- [ ] 10-15 membres pilotes par promo
+### 1.1 Base de données (Neon / Postgres prod)
+- [ ] DB prod provisionnée (Neon branche `main` ou Postgres managé équivalent)
+- [ ] `DATABASE_URL` (pooler) + `DIRECT_URL` (direct) créés
+- [ ] Migrations appliquées sur prod (`npx prisma migrate deploy`)
+- [ ] `prisma/rls.sql` appliqué sur prod
+- [ ] Connexion vérifiée (`SELECT 1`)
 
-## 📊 Monitoring (BLOQUANT)
-- [ ] Sentry reçoit des événements (test)
-- [ ] Vercel Analytics actif
-- [ ] Uptime monitor actif
-- [ ] Alertes email configurées
+### 1.2 Stockage média (Cloudflare R2)
+- [ ] Bucket prod créé (`lycena-media-prod`)
+- [ ] CORS configuré (origines prod + localhost dev)
+- [ ] Clés API R2 créées (least privilege)
+- [ ] `R2_PUBLIC_BASE_URL`/accès public défini
 
-## 📣 Communication (BLOQUANT)
-- [ ] Landing `/` publiée
-- [ ] FAQ `/faq` publiée
-- [ ] Contact `/contact` publiée
-- [ ] Plan de lancement validé
-- [ ] Messages ambassadeurs/prése prêts
+### 1.3 Auth / Email / Rate limit
+- [ ] `AUTH_SECRET`/`NEXTAUTH_SECRET` prod générés (forts, uniques)
+- [ ] OAuth Google configuré (callback prod)
+- [ ] OAuth GitHub configuré (callback prod)
+- [ ] Resend domaine vérifié (SPF/DKIM/DMARC) + clé API prod
+- [ ] Upstash Redis prod créé (rate limiting)
 
-## 🧪 Smoke test manuel prod (BLOQUANT)
-- [ ] Login Google
-- [ ] Login GitHub
-- [ ] Recherche classe pilote
-- [ ] Demande adhésion + 2 parrainages
-- [ ] Upload média
-- [ ] Consentements 4 types
-- [ ] Reconstitution (mock) / promotion + floutage
-- [ ] Cron daily manuel avec `Authorization: Bearer $CRON_SECRET`
+### 1.4 Hébergement / Secrets
+- [ ] Projet Vercel créé et lié au repo
+- [ ] Domaine prod configuré (`NEXTAUTH_URL` / `NEXT_PUBLIC_APP_URL`)
+- [ ] Tous les secrets injectés (Vercel Prod + Preview)
+- [ ] `ENABLE_TEST_AUTH=false` en prod/preview
+- [ ] Cron secret configuré
 
-## ✅ Décision
-- [ ] `npm run pre-go-live-check` = GO-LIVE AUTORISÉ
-- [ ] Date go-live décidée
-- [ ] Annonce publiée
-- [ ] Monitoring renforcé 48h
+### 1.5 Preuves attendues
+- [ ] Captures console (Neon/R2/Resend/Upstash/Vercel) archivées
+- [ ] `.env.example` à jour (diff committé)
+- [ ] `docs/d7-provisioning-secrets.md` complété (sans valeurs secrètes)
+
+---
+
+## 2. RLS en prod (BLOQUANT SÉCURITÉ) — priorité 2
+**Dépendances** : 1.
+
+- [ ] Migrations prod confirmées appliquées
+- [ ] `prisma/rls.sql` appliqué sur DB prod
+- [ ] Policies vérifiées pour rôles `anon` / `authenticated` / `service_role` (ou équivalents)
+- [ ] Smoke test SQL cross-classe : user A ne lit pas classe B
+- [ ] Smoke test SQL cross-classe : user A ne modifie pas classe B
+- [ ] Test d’insertion/refus selon policy (consent/media/membership)
+- [ ] Résultat documenté
+
+### Preuve attendue
+- [ ] `docs/d7-rls-smoke-test.md` (requêtes + résultats attendus/observés + horodatage)
+
+---
+
+## 3. US-E10 — RGPD effacement/export (BLOQUANT LÉGAL, P0) — priorité 3
+**Dépendances** : 1 (et 2 recommandé).
+
+- [ ] Route/service export données utilisateur (JSON) implémenté
+- [ ] Route/service suppression compte (effacement/anonymisation) implémenté
+- [ ] Effacement déclenche retrait/régénération reconstitutions futures (ou marqueur de retrait) selon design
+- [ ] Test unit + E2E ciblé ajoutés
+- [ ] Preuve CI verte
+- [ ] Matrice US-E10 passée à ✅ avec preuve
+
+### Preuve attendue
+- [ ] PR/commit + run CI URL
+- [ ] `docs/US_COVERAGE_MATRIX.md` mis à jour
+
+---
+
+## 4. CA-D04 — Consentement famille bout-en-bout (P0) — priorité 4
+**Dépendances** : 1, 2.
+
+- [ ] E2E dédié family-consent (création demande → token → décision famille → statut/consentement appliqué)
+- [ ] Exécution CI verte sur env prod-like (secrets DB test + auth test)
+- [ ] Cas refus / expiration / token invalide couverts (minimum nominal + 1 négatif)
+- [ ] Matrice CA-D04 passée à ✅ avec preuve
+
+### Preuve attendue
+- [ ] Run CI URL + spec `tests/e2e/*family-consent*`
+
+---
+
+## 5. Smoke test post-déploiement (BLOQUANT FINAL) — priorité 5
+**Dépendances** : 1–4 + déploiement.
+
+- [ ] Déploiement prod effectué (URL publique)
+- [ ] Login Google OK
+- [ ] Login GitHub OK
+- [ ] Recherche classe pilote OK
+- [ ] Demande adhésion + 2 parrainages OK
+- [ ] Consentements (4 types) OK
+- [ ] Upload média + modération OK
+- [ ] Promotion/floutage/contrôle consentement OK
+- [ ] Consentement famille (CA-D04) OK
+- [ ] Cron daily manuel OK (`Authorization: Bearer $CRON_SECRET`)
+- [ ] Aucun secret test exposé (`ENABLE_TEST_AUTH=false`)
+
+### Preuve attendue
+- [ ] `docs/d7-smoke-test.md` (horodaté, URL prod, résultats, captures)
+- [ ] `npm run pre-go-live-check` exécuté en prod = GO-LIVE AUTORISÉ
+
+---
+
+## Décision go-live
+- [ ] Items 1–5 cochés avec preuves
+- [ ] D7 checklist signée
+- [ ] Go-live autorisé
