@@ -227,10 +227,12 @@ ALTER TABLE family_consent_requests FORCE ROW LEVEL SECURITY;
 -- ============================================================
 
 -- ---------- users ----------
+DROP POLICY IF EXISTS users_select_self_or_admin ON users;
 CREATE POLICY users_select_self_or_admin ON users
 FOR SELECT USING (
   id = app_current_user_id() OR app_is_platform_admin()
 );
+DROP POLICY IF EXISTS users_update_self ON users;
 CREATE POLICY users_update_self ON users
 FOR UPDATE USING (id = app_current_user_id() OR app_is_platform_admin())
 WITH CHECK (id = app_current_user_id() OR app_is_platform_admin());
@@ -239,29 +241,36 @@ WITH CHECK (id = app_current_user_id() OR app_is_platform_admin());
 -- ---------- accounts / sessions / verification_tokens ----------
 -- Ces tables sont gérées par NextAuth via le rôle applicatif.
 -- On restreint à l'utilisateur courant ; le flux auth server-side utilise une transaction avec app.user_id.
+DROP POLICY IF EXISTS accounts_self ON accounts;
 CREATE POLICY accounts_self ON accounts
 FOR ALL USING ("userId" = app_current_user_id() OR app_is_platform_admin())
 WITH CHECK ("userId" = app_current_user_id() OR app_is_platform_admin());
 
+DROP POLICY IF EXISTS sessions_self ON sessions;
 CREATE POLICY sessions_self ON sessions
 FOR ALL USING ("userId" = app_current_user_id() OR app_is_platform_admin())
 WITH CHECK ("userId" = app_current_user_id() OR app_is_platform_admin());
 
 -- verification_tokens : pas d'accès direct client ; accès via service role/migration uniquement.
+DROP POLICY IF EXISTS verification_tokens_admin_only ON verification_tokens;
 CREATE POLICY verification_tokens_admin_only ON verification_tokens
 FOR ALL USING (app_is_platform_admin())
 WITH CHECK (app_is_platform_admin());
 
 -- ---------- schools ----------
+DROP POLICY IF EXISTS schools_select_public ON schools;
 CREATE POLICY schools_select_public ON schools
 FOR SELECT USING ("isActive" = true OR app_is_platform_admin());
+DROP POLICY IF EXISTS schools_insert_admin ON schools;
 CREATE POLICY schools_insert_admin ON schools
 FOR INSERT WITH CHECK (app_is_platform_admin());
+DROP POLICY IF EXISTS schools_update_admin ON schools;
 CREATE POLICY schools_update_admin ON schools
 FOR UPDATE USING (app_is_platform_admin() OR app_is_school_admin(id))
 WITH CHECK (app_is_platform_admin() OR app_is_school_admin(id));
 
 -- ---------- classes ----------
+DROP POLICY IF EXISTS classes_select_visible ON classes;
 CREATE POLICY classes_select_visible ON classes
 FOR SELECT USING (
   status = 'ACTIVE'
@@ -269,8 +278,10 @@ FOR SELECT USING (
   OR app_is_school_admin("schoolId")
   OR app_is_class_member(id)
 );
+DROP POLICY IF EXISTS classes_insert_school_admin ON classes;
 CREATE POLICY classes_insert_school_admin ON classes
 FOR INSERT WITH CHECK (app_is_platform_admin() OR app_is_school_admin("schoolId"));
+DROP POLICY IF EXISTS classes_update_admin ON classes;
 CREATE POLICY classes_update_admin ON classes
 FOR UPDATE USING (
   app_is_platform_admin() OR app_is_school_admin("schoolId") OR app_is_class_admin(id)
@@ -280,6 +291,7 @@ WITH CHECK (
 );
 
 -- ---------- class_memberships ----------
+DROP POLICY IF EXISTS memberships_select ON class_memberships;
 CREATE POLICY memberships_select ON class_memberships
 FOR SELECT USING (
   "userId" = app_current_user_id()
@@ -288,8 +300,10 @@ FOR SELECT USING (
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   OR (status = 'ACTIVE' AND app_is_class_member("classId")) -- membres voient la liste de leur classe
 );
+DROP POLICY IF EXISTS memberships_insert_self ON class_memberships;
 CREATE POLICY memberships_insert_self ON class_memberships
 FOR INSERT WITH CHECK ("userId" = app_current_user_id());
+DROP POLICY IF EXISTS memberships_update ON class_memberships;
 CREATE POLICY memberships_update ON class_memberships
 FOR UPDATE USING (
   "userId" = app_current_user_id()
@@ -305,6 +319,7 @@ WITH CHECK (
 );
 
 -- ---------- sponsorships ----------
+DROP POLICY IF EXISTS sponsorships_select ON sponsorships;
 CREATE POLICY sponsorships_select ON sponsorships
 FOR SELECT USING (
   "sponsorUserId" = app_current_user_id()
@@ -315,6 +330,7 @@ FOR SELECT USING (
   )
   OR app_is_platform_admin()
 );
+DROP POLICY IF EXISTS sponsorships_insert_active_member ON sponsorships;
 CREATE POLICY sponsorships_insert_active_member ON sponsorships
 FOR INSERT WITH CHECK (
   "sponsorUserId" = app_current_user_id()
@@ -327,44 +343,54 @@ FOR INSERT WITH CHECK (
       AND target.status = 'PENDING'
   )
 );
+DROP POLICY IF EXISTS sponsorships_update_sponsor ON sponsorships;
 CREATE POLICY sponsorships_update_sponsor ON sponsorships
 FOR UPDATE USING ("sponsorUserId" = app_current_user_id() OR app_is_platform_admin())
 WITH CHECK ("sponsorUserId" = app_current_user_id() OR app_is_platform_admin());
 
 -- ---------- consents ----------
+DROP POLICY IF EXISTS consents_select_own_or_admin ON consents;
 CREATE POLICY consents_select_own_or_admin ON consents
 FOR SELECT USING (
   "userId" = app_current_user_id()
   OR app_is_platform_admin()
 );
+DROP POLICY IF EXISTS consents_insert_own ON consents;
 CREATE POLICY consents_insert_own ON consents
 FOR INSERT WITH CHECK ("userId" = app_current_user_id());
+DROP POLICY IF EXISTS consents_update_own ON consents;
 CREATE POLICY consents_update_own ON consents
 FOR UPDATE USING ("userId" = app_current_user_id() OR app_is_platform_admin())
 WITH CHECK ("userId" = app_current_user_id() OR app_is_platform_admin());
 
+DROP POLICY IF EXISTS consent_history_select_own_or_admin ON consent_history;
 CREATE POLICY consent_history_select_own_or_admin ON consent_history
 FOR SELECT USING ("userId" = app_current_user_id() OR app_is_platform_admin());
+DROP POLICY IF EXISTS consent_history_insert_own_or_admin ON consent_history;
 CREATE POLICY consent_history_insert_own_or_admin ON consent_history
 FOR INSERT WITH CHECK ("userId" = app_current_user_id() OR "actorId" = app_current_user_id() OR app_is_platform_admin());
 
 -- ---------- teachers / teacher_consents / class_teachers ----------
+DROP POLICY IF EXISTS teachers_select ON teachers;
 CREATE POLICY teachers_select ON teachers
 FOR SELECT USING (
   app_is_platform_admin()
   OR app_is_school_admin("schoolId")
   OR app_is_school_member("schoolId")
 );
+DROP POLICY IF EXISTS teachers_write_school_admin ON teachers;
 CREATE POLICY teachers_write_school_admin ON teachers
 FOR ALL USING (app_is_platform_admin() OR app_is_school_admin("schoolId"))
 WITH CHECK (app_is_platform_admin() OR app_is_school_admin("schoolId"));
 
+DROP POLICY IF EXISTS class_teachers_select ON class_teachers;
 CREATE POLICY class_teachers_select ON class_teachers
 FOR SELECT USING (
   EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND (
     app_is_platform_admin() OR app_is_school_admin(c."schoolId") OR app_is_class_member(c.id)
   ))
 );
+DROP POLICY IF EXISTS class_teachers_write ON class_teachers;
 CREATE POLICY class_teachers_write ON class_teachers
 FOR ALL USING (
   EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND (
@@ -377,12 +403,14 @@ WITH CHECK (
   ))
 );
 
+DROP POLICY IF EXISTS teacher_consents_select ON teacher_consents;
 CREATE POLICY teacher_consents_select ON teacher_consents
 FOR SELECT USING (
   EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND (
     app_is_platform_admin() OR app_is_school_admin(t."schoolId") OR app_is_school_member(t."schoolId")
   ))
 );
+DROP POLICY IF EXISTS teacher_consents_write ON teacher_consents;
 CREATE POLICY teacher_consents_write ON teacher_consents
 FOR ALL USING (
   EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND (
@@ -397,17 +425,20 @@ WITH CHECK (
 
 -- ---------- family_consent_requests ----------
 -- Accès public par token géré côté serveur (service role) ; ici on limite aux admins concernés.
+DROP POLICY IF EXISTS family_requests_select ON family_consent_requests;
 CREATE POLICY family_requests_select ON family_consent_requests
 FOR SELECT USING (
   app_is_platform_admin()
   OR "requestedById" = app_current_user_id()
   OR EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND app_is_school_admin(t."schoolId"))
 );
+DROP POLICY IF EXISTS family_requests_insert ON family_consent_requests;
 CREATE POLICY family_requests_insert ON family_consent_requests
 FOR INSERT WITH CHECK (
   app_is_platform_admin()
   OR EXISTS (SELECT 1 FROM teachers t WHERE t.id = "teacherId" AND app_is_school_admin(t."schoolId"))
 );
+DROP POLICY IF EXISTS family_requests_update ON family_consent_requests;
 CREATE POLICY family_requests_update ON family_consent_requests
 FOR UPDATE USING (
   app_is_platform_admin()
@@ -421,6 +452,7 @@ WITH CHECK (
 );
 
 -- ---------- role_requests ----------
+DROP POLICY IF EXISTS role_requests_select ON role_requests;
 CREATE POLICY role_requests_select ON role_requests
 FOR SELECT USING (
   "userId" = app_current_user_id()
@@ -429,6 +461,7 @@ FOR SELECT USING (
   OR ("schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
   OR ("roleType" = 'ADMIN_SCHOOL' AND app_is_platform_admin())
 );
+DROP POLICY IF EXISTS role_requests_insert ON role_requests;
 CREATE POLICY role_requests_insert ON role_requests
 FOR INSERT WITH CHECK (
   "userId" = app_current_user_id()
@@ -437,6 +470,7 @@ FOR INSERT WITH CHECK (
     OR ("roleType" = 'ADMIN_SCHOOL' AND "schoolId" IS NOT NULL AND app_is_school_member("schoolId"))
   )
 );
+DROP POLICY IF EXISTS role_requests_update ON role_requests;
 CREATE POLICY role_requests_update ON role_requests
 FOR UPDATE USING (
   app_is_platform_admin()
@@ -451,6 +485,7 @@ WITH CHECK (
 );
 
 -- ---------- role_assignments ----------
+DROP POLICY IF EXISTS role_assignments_select ON role_assignments;
 CREATE POLICY role_assignments_select ON role_assignments
 FOR SELECT USING (
   "userId" = app_current_user_id()
@@ -458,6 +493,7 @@ FOR SELECT USING (
   OR ("classId" IS NOT NULL AND (app_is_class_member("classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))))
   OR ("schoolId" IS NOT NULL AND (app_is_school_member("schoolId") OR app_is_school_admin("schoolId")))
 );
+DROP POLICY IF EXISTS role_assignments_insert ON role_assignments;
 CREATE POLICY role_assignments_insert ON role_assignments
 FOR INSERT WITH CHECK (
   app_is_platform_admin()
@@ -465,6 +501,7 @@ FOR INSERT WITH CHECK (
   OR ("role" IN ('CO_ADMIN_CLASS') AND "classId" IS NOT NULL AND app_is_class_admin("classId"))
   OR ("role" IN ('ADMIN_SCHOOL', 'CO_ADMIN_SCHOOL') AND "schoolId" IS NOT NULL AND app_is_platform_admin())
 );
+DROP POLICY IF EXISTS role_assignments_update ON role_assignments;
 CREATE POLICY role_assignments_update ON role_assignments
 FOR UPDATE USING (
   app_is_platform_admin()
@@ -480,6 +517,7 @@ WITH CHECK (
 );
 
 -- ---------- walls ----------
+DROP POLICY IF EXISTS walls_select ON walls;
 CREATE POLICY walls_select ON walls
 FOR SELECT USING (
   app_is_platform_admin()
@@ -503,12 +541,14 @@ FOR SELECT USING (
       OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   ))
 );
+DROP POLICY IF EXISTS walls_insert ON walls;
 CREATE POLICY walls_insert ON walls
 FOR INSERT WITH CHECK (
   app_is_platform_admin()
   OR (type IN ('CLASS_PRIVATE','CLASS_PUBLIC') AND "classId" IS NOT NULL AND (app_is_class_admin("classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))))
   OR (type = 'SCHOOL' AND "schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
 );
+DROP POLICY IF EXISTS walls_update ON walls;
 CREATE POLICY walls_update ON walls
 FOR UPDATE USING (
   app_is_platform_admin()
@@ -521,6 +561,7 @@ WITH CHECK (
   OR (type = 'SCHOOL' AND "schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
 );
 
+DROP POLICY IF EXISTS wall_state_changes_select ON wall_state_changes;
 CREATE POLICY wall_state_changes_select ON wall_state_changes
 FOR SELECT USING (
   app_is_platform_admin()
@@ -530,10 +571,12 @@ FOR SELECT USING (
     OR w.type = 'GLOBAL'
   ))
 );
+DROP POLICY IF EXISTS wall_state_changes_insert ON wall_state_changes;
 CREATE POLICY wall_state_changes_insert ON wall_state_changes
 FOR INSERT WITH CHECK ("changedById" = app_current_user_id());
 
 -- ---------- media ----------
+DROP POLICY IF EXISTS media_select ON media;
 CREATE POLICY media_select ON media
 FOR SELECT USING (
   app_is_platform_admin()
@@ -550,11 +593,13 @@ FOR SELECT USING (
       ))
   ))
 );
+DROP POLICY IF EXISTS media_insert ON media;
 CREATE POLICY media_insert ON media
 FOR INSERT WITH CHECK (
   "uploadedById" = app_current_user_id()
   AND app_is_class_member("classId")
 );
+DROP POLICY IF EXISTS media_update ON media;
 CREATE POLICY media_update ON media
 FOR UPDATE USING (
   "uploadedById" = app_current_user_id()
@@ -570,6 +615,7 @@ WITH CHECK (
 );
 
 -- ---------- media_wall_placements ----------
+DROP POLICY IF EXISTS placements_select ON media_wall_placements;
 CREATE POLICY placements_select ON media_wall_placements
 FOR SELECT USING (
   EXISTS (SELECT 1 FROM walls w WHERE w.id = "wallId" AND (
@@ -579,6 +625,7 @@ FOR SELECT USING (
     OR (w.type IN ('SCHOOL','GLOBAL') AND w.state IN ('ACTIVE','READ_ONLY'))
   ))
 );
+DROP POLICY IF EXISTS placements_write ON media_wall_placements;
 CREATE POLICY placements_write ON media_wall_placements
 FOR ALL USING (
   EXISTS (SELECT 1 FROM walls w WHERE w.id = "wallId" AND (
@@ -596,6 +643,7 @@ WITH CHECK (
 );
 
 -- ---------- face detections / tags ----------
+DROP POLICY IF EXISTS face_detections_select ON face_detections;
 CREATE POLICY face_detections_select ON face_detections
 FOR SELECT USING (
   EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (
@@ -603,15 +651,18 @@ FOR SELECT USING (
     OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId"))
   ))
 );
+DROP POLICY IF EXISTS face_detections_insert_service ON face_detections;
 CREATE POLICY face_detections_insert_service ON face_detections
 FOR INSERT WITH CHECK (app_is_platform_admin() OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND app_is_class_admin(m."classId")));
 
+DROP POLICY IF EXISTS tag_suggestions_select ON media_tag_suggestions;
 CREATE POLICY tag_suggestions_select ON media_tag_suggestions
 FOR SELECT USING (
   "suggestedUserId" = app_current_user_id()
   OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (m."uploadedById" = app_current_user_id() OR app_is_class_admin(m."classId") OR app_is_class_member(m."classId")))
   OR app_is_platform_admin()
 );
+DROP POLICY IF EXISTS tag_suggestions_update_own ON media_tag_suggestions;
 CREATE POLICY tag_suggestions_update_own ON media_tag_suggestions
 FOR UPDATE USING (
   "suggestedUserId" = app_current_user_id()
@@ -623,13 +674,17 @@ WITH CHECK (
   OR app_is_platform_admin()
   OR EXISTS (SELECT 1 FROM media m WHERE m.id = media_tag_suggestions."mediaId" AND app_is_class_admin(m."classId"))
 );
+DROP POLICY IF EXISTS tag_suggestions_insert ON media_tag_suggestions;
 CREATE POLICY tag_suggestions_insert ON media_tag_suggestions
 FOR INSERT WITH CHECK (app_is_platform_admin() OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR m."uploadedById" = app_current_user_id())));
 
+DROP POLICY IF EXISTS media_tags_select ON media_tags;
 CREATE POLICY media_tags_select ON media_tags
 FOR SELECT USING (EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_member(m."classId") OR app_is_platform_admin())));
+DROP POLICY IF EXISTS media_tags_insert ON media_tags;
 CREATE POLICY media_tags_insert ON media_tags
 FOR INSERT WITH CHECK ("createdById" = app_current_user_id());
+DROP POLICY IF EXISTS media_tags_delete ON media_tags;
 CREATE POLICY media_tags_delete ON media_tags
 FOR DELETE USING (
   "createdById" = app_current_user_id()
@@ -638,17 +693,20 @@ FOR DELETE USING (
 );
 
 -- ---------- comments ----------
+DROP POLICY IF EXISTS comments_select ON comments;
 CREATE POLICY comments_select ON comments
 FOR SELECT USING (
   status = 'VISIBLE'
   OR "authorId" = app_current_user_id()
   OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR app_is_platform_admin()))
 );
+DROP POLICY IF EXISTS comments_insert ON comments;
 CREATE POLICY comments_insert ON comments
 FOR INSERT WITH CHECK (
   "authorId" = app_current_user_id()
   AND EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND app_is_class_member(m."classId") AND m.status IN ('APPROVED','PUBLISHED'))
 );
+DROP POLICY IF EXISTS comments_update ON comments;
 CREATE POLICY comments_update ON comments
 FOR UPDATE USING (
   "authorId" = app_current_user_id()
@@ -660,6 +718,7 @@ WITH CHECK (
 );
 
 -- ---------- reconstructions ----------
+DROP POLICY IF EXISTS reconstructions_select ON reconstructions;
 CREATE POLICY reconstructions_select ON reconstructions
 FOR SELECT USING (
   app_is_platform_admin()
@@ -667,8 +726,10 @@ FOR SELECT USING (
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   OR (status = 'PUBLISHED' AND app_is_class_member("classId"))
 );
+DROP POLICY IF EXISTS reconstructions_insert ON reconstructions;
 CREATE POLICY reconstructions_insert ON reconstructions
 FOR INSERT WITH CHECK (app_is_class_admin("classId") AND "createdById" = app_current_user_id());
+DROP POLICY IF EXISTS reconstructions_update ON reconstructions;
 CREATE POLICY reconstructions_update ON reconstructions
 FOR UPDATE USING (
   app_is_platform_admin()
@@ -679,12 +740,14 @@ WITH CHECK (
   OR app_is_class_admin("classId")
 );
 
+DROP POLICY IF EXISTS reconstruction_participants_select ON reconstruction_participants;
 CREATE POLICY reconstruction_participants_select ON reconstruction_participants
 FOR SELECT USING (
   EXISTS (SELECT 1 FROM reconstructions r WHERE r.id = "reconstructionId" AND (
     app_is_platform_admin() OR app_is_class_admin(r."classId") OR (r.status = 'PUBLISHED' AND app_is_class_member(r."classId"))
   ))
 );
+DROP POLICY IF EXISTS reconstruction_participants_write ON reconstruction_participants;
 CREATE POLICY reconstruction_participants_write ON reconstruction_participants
 FOR ALL USING (
   EXISTS (SELECT 1 FROM reconstructions r WHERE r.id = "reconstructionId" AND (app_is_class_admin(r."classId") OR app_is_platform_admin()))
@@ -694,14 +757,18 @@ WITH CHECK (
 );
 
 -- ---------- teacher_votes ----------
+DROP POLICY IF EXISTS teacher_votes_select ON teacher_votes;
 CREATE POLICY teacher_votes_select ON teacher_votes
 FOR SELECT USING (app_is_class_member("classId") OR app_is_class_admin("classId") OR app_is_platform_admin());
+DROP POLICY IF EXISTS teacher_votes_insert ON teacher_votes;
 CREATE POLICY teacher_votes_insert ON teacher_votes
 FOR INSERT WITH CHECK ("voterUserId" = app_current_user_id() AND app_is_class_member("classId"));
+DROP POLICY IF EXISTS teacher_votes_delete ON teacher_votes;
 CREATE POLICY teacher_votes_delete ON teacher_votes
 FOR DELETE USING ("voterUserId" = app_current_user_id() OR app_is_platform_admin());
 
 -- ---------- reports / moderation ----------
+DROP POLICY IF EXISTS reports_select ON reports;
 CREATE POLICY reports_select ON reports
 FOR SELECT USING (
   "reporterId" = app_current_user_id()
@@ -709,8 +776,10 @@ FOR SELECT USING (
   OR app_is_platform_admin()
   OR ("mediaId" IS NOT NULL AND EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId")))))
 );
+DROP POLICY IF EXISTS reports_insert ON reports;
 CREATE POLICY reports_insert ON reports
 FOR INSERT WITH CHECK ("reporterId" = app_current_user_id());
+DROP POLICY IF EXISTS reports_update ON reports;
 CREATE POLICY reports_update ON reports
 FOR UPDATE USING (
   app_is_platform_admin()
@@ -723,16 +792,19 @@ WITH CHECK (
   OR ("mediaId" IS NOT NULL AND EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId")))))
 );
 
+DROP POLICY IF EXISTS moderation_actions_select ON moderation_actions;
 CREATE POLICY moderation_actions_select ON moderation_actions
 FOR SELECT USING (
   app_is_platform_admin()
   OR "actorId" = app_current_user_id()
 );
+DROP POLICY IF EXISTS moderation_actions_insert ON moderation_actions;
 CREATE POLICY moderation_actions_insert ON moderation_actions
 FOR INSERT WITH CHECK ("actorId" = app_current_user_id());
 
 -- ---------- audit_logs ----------
 -- Lecture restreinte ; écriture via service/app transaction.
+DROP POLICY IF EXISTS audit_logs_select ON audit_logs;
 CREATE POLICY audit_logs_select ON audit_logs
 FOR SELECT USING (
   app_is_platform_admin()
@@ -740,28 +812,36 @@ FOR SELECT USING (
   OR ("classId" IS NOT NULL AND (app_is_class_admin("classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))))
   OR ("actorId" = app_current_user_id())
 );
+DROP POLICY IF EXISTS audit_logs_insert ON audit_logs;
 CREATE POLICY audit_logs_insert ON audit_logs
 FOR INSERT WITH CHECK (
   "actorId" = app_current_user_id() OR app_is_platform_admin()
 );
 
 -- ---------- notifications ----------
+DROP POLICY IF EXISTS notifications_select ON notifications;
 CREATE POLICY notifications_select ON notifications
 FOR SELECT USING ("userId" = app_current_user_id() OR app_is_platform_admin());
+DROP POLICY IF EXISTS notifications_update ON notifications;
 CREATE POLICY notifications_update ON notifications
 FOR UPDATE USING ("userId" = app_current_user_id())
 WITH CHECK ("userId" = app_current_user_id());
+DROP POLICY IF EXISTS notifications_insert ON notifications;
 CREATE POLICY notifications_insert ON notifications
 FOR INSERT WITH CHECK (app_is_platform_admin() OR "userId" = app_current_user_id());
 
 -- ---------- ethics charter ----------
+DROP POLICY IF EXISTS charter_versions_select ON ethics_charter_versions;
 CREATE POLICY charter_versions_select ON ethics_charter_versions
 FOR SELECT USING ("isActive" = true OR app_is_platform_admin());
+DROP POLICY IF EXISTS charter_versions_write ON ethics_charter_versions;
 CREATE POLICY charter_versions_write ON ethics_charter_versions
 FOR ALL USING (app_is_platform_admin()) WITH CHECK (app_is_platform_admin());
 
+DROP POLICY IF EXISTS charter_acceptances_select ON charter_acceptances;
 CREATE POLICY charter_acceptances_select ON charter_acceptances
 FOR SELECT USING ("userId" = app_current_user_id() OR app_is_platform_admin());
+DROP POLICY IF EXISTS charter_acceptances_insert ON charter_acceptances;
 CREATE POLICY charter_acceptances_insert ON charter_acceptances
 FOR INSERT WITH CHECK ("userId" = app_current_user_id());
 
@@ -769,9 +849,11 @@ FOR INSERT WITH CHECK ("userId" = app_current_user_id());
 ALTER TABLE vector_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vector_documents FORCE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS vector_documents_select_admin ON vector_documents;
 CREATE POLICY vector_documents_select_admin ON vector_documents
 FOR SELECT USING (app_is_platform_admin());
 
+DROP POLICY IF EXISTS vector_documents_write_service ON vector_documents;
 CREATE POLICY vector_documents_write_service ON vector_documents
 FOR ALL USING (app_is_platform_admin())
 WITH CHECK (app_is_platform_admin());
@@ -781,14 +863,17 @@ WITH CHECK (app_is_platform_admin());
 ALTER TABLE media_promotions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE media_promotions FORCE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS media_promotions_select ON media_promotions;
 CREATE POLICY media_promotions_select ON media_promotions
 FOR SELECT USING (
   app_is_platform_admin()
   OR "requestedById" = app_current_user_id()
   OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId"))))
 );
+DROP POLICY IF EXISTS media_promotions_insert ON media_promotions;
 CREATE POLICY media_promotions_insert ON media_promotions
 FOR INSERT WITH CHECK ("requestedById" = app_current_user_id());
+DROP POLICY IF EXISTS media_promotions_update ON media_promotions;
 CREATE POLICY media_promotions_update ON media_promotions
 FOR UPDATE USING (
   app_is_platform_admin()
