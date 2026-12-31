@@ -27,7 +27,7 @@
 | US-E07 Voir/repartager reconstitution | 🟡 | `src/lib/reconstitution.ts`, pages classe/global (`classes/[classId]`, `global`) | Aucune preuve E2E dédiée | Reconstitution mock/partielle; partage public conditionnel à vérifier | P1 |
 | US-E08 Signaler contenu | 🟡 | `src/app/api/media/[mediaId]/report/route.ts`, `src/app/api/moderation/[mediaId]/route.ts`, `src/app/api/moderation/queue/route.ts`, page moderation | E2E `tests/e2e/f3-media.spec.ts` (report) prêt | Vérifier motifs, SLA modération, notifications | P1 |
 | US-E09 Demander à devenir admin classe | 🟡 | `src/app/api/role-requests/route.ts`, `[requestId]/approve|reject|cancel`, `src/app/(app)/admin/role-requests/page.tsx` | E2E `tests/e2e/f4-role-requests.spec.ts` prêt | Vérifier règles d’éligibilité par rôle/scope | P2 |
-| US-E10 Droit à l'effacement | ❌/🟡 | Pas de route explicite “delete my account/export” trouvée; RGPD docs présentes | Aucune preuve automatisée | Implémentation effacement/export à compléter/vérifier | **P0** |
+| US-E10 Droit à l'effacement + export | 🟡 | `src/app/api/account/route.ts` (DELETE), `src/app/api/account/export/route.ts` (GET), `src/lib/services/account-gdpr.ts`, `src/app/(app)/settings/account/page.tsx` | E2E `tests/e2e/f6-gdpr.spec.ts` ajouté (preuve CI à venir) | Valider en CI/prod; vérifier purge complète des artefacts liés | **P0** |
 
 ## 2. Admin classe
 
