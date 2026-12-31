@@ -27,8 +27,8 @@ async function seedSchool(params: {
 
   const slug = params.className.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
   const cls = await prisma.class.upsert({
-    where: { id: params.classId },
-    update: {},
+    where: { schoolId_promoYear_slug: { schoolId: school.id, promoYear: params.year, slug } },
+    update: { name: params.className },
     create: {
       id: params.classId,
       schoolId: school.id,
