@@ -37,7 +37,21 @@ test.describe('F3 — Média, tags, modération (CA-D05, CA-D06)', () => {
 
   test('CA-D06 : signalement média -> report créé', async ({ page }) => {
     const seed = await getSeed();
-    const media = await db.media.findFirst({ where: { classId: seed.cls.id } });
+    let media = await db.media.findFirst({ where: { classId: seed.cls.id } });
+    if (!media) {
+      media = await db.media.create({
+        data: {
+          classId: seed.cls.id,
+          uploadedById: seed.users[SEED.users.membre1].id,
+          type: 'PHOTO',
+          visibility: 'PRIVATE',
+          status: 'APPROVED',
+          originalKey: `classes/${seed.cls.id}/original/report-${Date.now()}.jpg`,
+          mimeType: 'image/jpeg',
+          sizeBytes: 1234,
+        },
+      });
+    }
     expect(media).toBeTruthy();
 
     await loginAs(page, SEED.users.membre2);
