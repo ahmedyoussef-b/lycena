@@ -14,8 +14,8 @@ async function seedSchool(params: {
   teachers: { id: string; firstName: string; lastName: string; subject: string }[];
 }) {
   const school = await prisma.school.upsert({
-    where: { id: params.id },
-    update: {},
+    where: { slug: params.id },
+    update: { name: params.name, city: params.city, country: params.country },
     create: {
       id: params.id,
       name: params.name,
