@@ -24,10 +24,19 @@ export async function POST(req: Request) {
   if (!session?.user?.id) return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
   const body = upsertSchema.parse(await req.json());
 
+  try {
   const result = await withRlsContext({ userId: session.user.id, isPlatformAdmin: Boolean((session.user as any).isPlatformAdmin) }, async (tx) => {
     const existing = await tx.consent.findUnique({ where: { userId_type: { userId: session.user.id!, type: body.type } } });
     const current = (existing?.status ?? 'PENDING') as any;
-    const next = transitionConsent(current, body.action);
+    let next: any;
+    try {
+      next = transitionConsent(current, body.action);
+    } catch (e: any) {
+      if (String(e?.message || '').startsWith('Invalid consent transition')) {
+        throw new Error('INVALID_CONSENT_TRANSITION');
+      }
+      throw e;
+    }
 
     const consent = await tx.consent.upsert({
       where: { userId_type: { userId: session.user.id!, type: body.type } },
@@ -76,4 +85,10 @@ export async function POST(req: Request) {
   });
 
   return NextResponse.json({ item: result });
+  } catch (e: any) {
+    if (e?.message === 'INVALID_CONSENT_TRANSITION') {
+      return NextResponse.json({ error: 'INVALID_CONSENT_TRANSITION' }, { status: 409 });
+    }
+    throw e;
+  }
 }

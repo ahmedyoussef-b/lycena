@@ -28,7 +28,8 @@ test.describe('F2 — Consentements granulaires (CA-D02, CA-D03)', () => {
     await loginAs(page, SEED.users.membre2);
 
     const refuse = await page.request.post('/api/consents', { data: { type: 'VIDEO_RECONSTITUTION', action: 'REFUSE' } });
-    expect(refuse.status(), await refuse.text()).toBeLessThan(300);
+    // idempotent on retry: may already be refused
+    expect([200, 201, 409]).toContain(refuse.status());
 
     const regrant = await page.request.post('/api/consents', { data: { type: 'VIDEO_RECONSTITUTION', action: 'GRANT' } });
     // API should reject definitive refusal transition

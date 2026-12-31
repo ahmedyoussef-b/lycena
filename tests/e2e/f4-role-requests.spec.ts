@@ -8,12 +8,24 @@ test.describe('F4 — Rôles (CA-D07, CA-D08)', () => {
     const seed = await getSeed();
     const requester = seed.users[SEED.users.membre1];
 
+    // Fresh class with no active admin (respects "1 active admin per class" constraint).
+    const cls2 = await db.class.upsert({
+      where: { id: 'test-class-no-admin' },
+      update: {},
+      create: { id: 'test-class-no-admin', schoolId: seed.school.id, name: 'Classe Sans Admin', promoYear: 2024, slug: 'classe-sans-admin' },
+    });
+    await db.classMembership.upsert({
+      where: { classId_userId: { classId: cls2.id, userId: requester.id } },
+      update: { status: 'ACTIVE' },
+      create: { classId: cls2.id, userId: requester.id, status: 'ACTIVE' },
+    });
+
     await loginAs(page, SEED.users.membre1);
     const create = await page.request.post('/api/role-requests', {
       data: {
         roleType: 'ADMIN_CLASS',
         schoolId: seed.school.id,
-        classId: seed.cls.id,
+        classId: cls2.id,
         reason: 'Je souhaite aider à gérer la classe de test pour organiser les souvenirs.',
       },
     });
@@ -30,7 +42,7 @@ test.describe('F4 — Rôles (CA-D07, CA-D08)', () => {
     expect(updated?.status).toBe('APPROVED');
 
     const assignment = await db.roleAssignment.findFirst({
-      where: { userId: requester.id, role: 'ADMIN_CLASS', classId: seed.cls.id, status: 'ACTIVE' },
+      where: { userId: requester.id, role: 'ADMIN_CLASS', classId: cls2.id, status: 'ACTIVE' },
     });
     expect(assignment).toBeTruthy();
   });
@@ -39,11 +51,18 @@ test.describe('F4 — Rôles (CA-D07, CA-D08)', () => {
     const seed = await getSeed();
     const requester = seed.users[SEED.users.membre2];
 
+    // Fresh school with no active school admin.
+    const school2 = await db.school.upsert({
+      where: { id: 'test-school-no-admin' },
+      update: {},
+      create: { id: 'test-school-no-admin', name: 'Lycée Sans Admin', city: 'Lyon', country: 'FR', slug: 'lycee-sans-admin' },
+    });
+
     await loginAs(page, SEED.users.membre2);
     const create = await page.request.post('/api/role-requests', {
       data: {
         roleType: 'ADMIN_SCHOOL',
-        schoolId: seed.school.id,
+        schoolId: school2.id,
         reason: 'Je souhaite administrer le lycée de test pour accompagner les classes.',
       },
     });
