@@ -11,11 +11,10 @@ test.describe('F4 — Rôles (CA-D07, CA-D08)', () => {
     await loginAs(page, SEED.users.membre1);
     const create = await page.request.post('/api/role-requests', {
       data: {
-        requestedRole: 'ADMIN_CLASS',
-        scopeType: 'CLASS',
+        roleType: 'ADMIN_CLASS',
         schoolId: seed.school.id,
         classId: seed.cls.id,
-        reason: 'Je souhaite aider à gérer la classe de test.',
+        reason: 'Je souhaite aider à gérer la classe de test pour organiser les souvenirs.',
       },
     });
     expect(create.status(), await create.text()).toBeLessThan(300);
@@ -43,10 +42,9 @@ test.describe('F4 — Rôles (CA-D07, CA-D08)', () => {
     await loginAs(page, SEED.users.membre2);
     const create = await page.request.post('/api/role-requests', {
       data: {
-        requestedRole: 'ADMIN_SCHOOL',
-        scopeType: 'SCHOOL',
+        roleType: 'ADMIN_SCHOOL',
         schoolId: seed.school.id,
-        reason: 'Je souhaite administrer le lycée de test.',
+        reason: 'Je souhaite administrer le lycée de test pour accompagner les classes.',
       },
     });
     expect(create.status(), await create.text()).toBeLessThan(300);

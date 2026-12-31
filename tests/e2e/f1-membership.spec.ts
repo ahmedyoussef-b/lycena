@@ -20,16 +20,16 @@ test.describe('F1 — Membership & sponsorship (CA-D01)', () => {
     // Sponsor 1 approves via API
     await loginAs(page, SEED.users.classAdmin);
     const r1 = await page.request.post('/api/sponsorships', {
-      data: { classId: seed.cls.id, targetUserId: pending.id, status: 'APPROVED', comment: 'ok' },
+      data: { targetMembershipId: membership!.id, decision: 'APPROVE', comment: 'ok' },
     });
-    expect(r1.status()).toBeLessThan(300);
+    expect(r1.status(), await r1.text()).toBeLessThan(300);
 
     // Sponsor 2 approves via API
     await loginAs(page, SEED.users.membre1);
     const r2 = await page.request.post('/api/sponsorships', {
-      data: { classId: seed.cls.id, targetUserId: pending.id, status: 'APPROVED', comment: 'ok' },
+      data: { targetMembershipId: membership!.id, decision: 'APPROVE', comment: 'ok' },
     });
-    expect(r2.status()).toBeLessThan(300);
+    expect(r2.status(), await r2.text()).toBeLessThan(300);
 
     const updated = await db.classMembership.findUnique({ where: { id: membership!.id } });
     expect(updated?.status).toBe('ACTIVE');

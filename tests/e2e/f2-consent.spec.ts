@@ -10,8 +10,8 @@ test.describe('F2 — Consentements granulaires (CA-D02, CA-D03)', () => {
     await loginAs(page, SEED.users.membre1);
 
     for (const type of ['IMAGE_RECONSTITUTION', 'VIDEO_RECONSTITUTION', 'PUBLIC_WALL', 'SCHOOL_WALL'] as const) {
-      const res = await page.request.post('/api/consents', { data: { type, status: 'CONSENTED' } });
-      expect(res.status(), `grant ${type}`).toBeLessThan(300);
+      const res = await page.request.post('/api/consents', { data: { type, action: 'GRANT' } });
+      expect(res.status(), `grant ${type}: ${await res.text()}`).toBeLessThan(300);
     }
 
     const consents = await db.consent.findMany({ where: { userId: user.id } });
@@ -27,10 +27,10 @@ test.describe('F2 — Consentements granulaires (CA-D02, CA-D03)', () => {
     const user = seed.users[SEED.users.membre2];
     await loginAs(page, SEED.users.membre2);
 
-    const refuse = await page.request.post('/api/consents', { data: { type: 'VIDEO_RECONSTITUTION', status: 'REFUSED' } });
-    expect(refuse.status()).toBeLessThan(300);
+    const refuse = await page.request.post('/api/consents', { data: { type: 'VIDEO_RECONSTITUTION', action: 'REFUSE' } });
+    expect(refuse.status(), await refuse.text()).toBeLessThan(300);
 
-    const regrant = await page.request.post('/api/consents', { data: { type: 'VIDEO_RECONSTITUTION', status: 'CONSENTED' } });
+    const regrant = await page.request.post('/api/consents', { data: { type: 'VIDEO_RECONSTITUTION', action: 'GRANT' } });
     // API should reject definitive refusal transition
     expect([400, 409, 403, 422]).toContain(regrant.status());
 
