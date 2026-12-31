@@ -74,7 +74,7 @@ jobs:
         run: npx prisma migrate deploy
 
       - name: Apply RLS
-        run: psql "$DATABASE_URL" -f prisma/rls.sql
+        run: psql "${DATABASE_URL%%\?schema=*}" -f prisma/rls.sql
 
       - name: Prisma validate
         run: npx prisma validate
