@@ -254,7 +254,7 @@ WITH CHECK (app_is_platform_admin());
 
 -- ---------- schools ----------
 CREATE POLICY schools_select_public ON schools
-FOR SELECT USING (isActive = true OR app_is_platform_admin());
+FOR SELECT USING ("isActive" = true OR app_is_platform_admin());
 CREATE POLICY schools_insert_admin ON schools
 FOR INSERT WITH CHECK (app_is_platform_admin());
 CREATE POLICY schools_update_admin ON schools
@@ -756,7 +756,7 @@ FOR INSERT WITH CHECK (app_is_platform_admin() OR "userId" = app_current_user_id
 
 -- ---------- ethics charter ----------
 CREATE POLICY charter_versions_select ON ethics_charter_versions
-FOR SELECT USING (isActive = true OR app_is_platform_admin());
+FOR SELECT USING ("isActive" = true OR app_is_platform_admin());
 CREATE POLICY charter_versions_write ON ethics_charter_versions
 FOR ALL USING (app_is_platform_admin()) WITH CHECK (app_is_platform_admin());
 
