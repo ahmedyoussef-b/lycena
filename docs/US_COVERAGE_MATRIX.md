@@ -55,7 +55,7 @@
 | Auth (NextAuth v5 Google/GitHub/Resend) | ✅/🟡 | `src/lib/auth.ts`, `src/app/api/auth/[...nextauth]/route.ts`, login page | Implémenté; login E2E réel non certifié CI | P1 |
 | Test auth E2E gated | ✅ | `src/lib/auth.ts` (`ENABLE_TEST_AUTH`, provider credentials test) + fixtures `tests/e2e/fixtures/auth.ts` | Exécuté en CI (run 53028168913) | **P0** |
 | RBAC serveur | 🟡 | `src/lib/rbac.ts`, `src/lib/permissions.ts` | Utilisé sur routes; audit complet permissions restant (non bloquant certification CI) | **P0** |
-| RLS / contraintes DB | 🟡 | `prisma/rls.sql`, `prisma/schema.prisma` | Appliqué en CI + local; preuve enforcement prod restant | **P0** |
+| RLS / contraintes DB | ✅ (Neon prod) | `prisma/rls.sql` (+ FORCE RLS, app_role), `prisma/schema.prisma` | Smoke test RLS 7/7 PASS sur Neon prod (2027-01-01) — voir `docs/d7-rls-smoke-test-report.md` | Dette: connexion owner + FORCE RLS/app_role; séparer rôle runtime dédié post-MVP | **P0 (validé)** |
 | Audit log | ✅ | `src/lib/db`/services/routes + `tests/e2e/z-audit.spec.ts` | PASS CI (run 53028168913) | **P0** |
 | ConsentHistory | ✅ | `prisma/schema.prisma`, `src/lib/services/consent.ts` | Exercé par flux consent E2E; PASS CI | **P0** |
 | Notifications | 🟡 | `src/lib/notifications.ts`, `src/app/api/notifications/*`, page notifications | Câblage partiel | P1 |
@@ -70,7 +70,7 @@
 
 ### P0 (bloquants go-live)
 1. ~~Certifier D6 en CI~~ — ✅ fait (run 53028168913, SHA `796d08a`).
-2. **Prouver RLS en prod** (migrations + `prisma/rls.sql` appliqué + smoke test cross-classe).
+2. ~~Prouver RLS en prod~~ — ✅ fait (7/7 PASS, Neon prod, 2027-01-01). Dette: rôle runtime dédié post-MVP.
 3. **Vérifier bout-en-bout consentement famille** (US-FAM01) (E2E dédié recommandé).
 4. **Droit à l’effacement / RGPD opérationnel** (US-E10) : confirmer implémentation ou ajouter delta minimal.
 5. **Provisionnement prod + checklist D7** (`docs/d7-go-live-checklist.md`) avant go-live.

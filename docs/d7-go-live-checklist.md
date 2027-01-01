@@ -53,18 +53,21 @@
 ---
 
 ## 2. RLS en prod (BLOQUANT SÉCURITÉ) — priorité 2
-**Dépendances** : 1.
+**Dépendances** : 1. **Statut: ✅ VALIDÉ (Neon prod, 7/7 PASS, 2027-01-01).**
 
-- [ ] Migrations prod confirmées appliquées
-- [ ] `prisma/rls.sql` appliqué sur DB prod
-- [ ] Policies vérifiées pour rôles `anon` / `authenticated` / `service_role` (ou équivalents)
-- [ ] Smoke test SQL cross-classe : user A ne lit pas classe B
-- [ ] Smoke test SQL cross-classe : user A ne modifie pas classe B
-- [ ] Test d’insertion/refus selon policy (consent/media/membership)
-- [ ] Résultat documenté
+- [x] Connexion app/runtime utilise un rôle non-owner (ou contexte RLS effectif prouvé) — **remédié A+B**: `app_role` créé + `SET LOCAL ROLE app_role` dans `withRlsContext()` + `FORCE ROW LEVEL SECURITY` sur tables RLS. Connexion DB reste owner Neon (dette: séparer rôle runtime dédié post-MVP).
+- [x] Test cross-tenant: user classe A ne lit/écrit pas classe B — PASS (T2/T5)
+- [x] Test média: upload/read limité à la classe membre — PASS (T3/T4 42501)
+- [x] Test admin plateforme: accès contrôlé conforme — PASS (T6)
+- [x] Logs/preuve de tests conservés
 
-### Preuve attendue
-- [ ] `docs/d7-rls-smoke-test.md` (requêtes + résultats attendus/observés + horodatage)
+### Préparation
+- [x] Procédure prête : `docs/d7-rls-smoke-test.md`
+- [x] Script exécutable prêt : `tmp-rls-smoke.mjs` (cleanup inclus, T4 durci 42501)
+
+### Preuve
+- [x] `docs/d7-rls-smoke-test-report.md` — **VALIDÉ 7/7 PASS (Neon prod, 2027-01-01, post-remédiation A+B)**
+- [x] Re-test après remédiation rôle/FORCE RLS → 7/7 PASS
 
 ---
 

@@ -1,25 +1,35 @@
 -- ============================================================
 -- REVIVRE / LIVRABLE B
--- RLS PostgreSQL (Neon) + contraintes complémentaires
--- À appliquer après la migration Prisma (0001_init).
+-- RLS PostgreSQL (Neon) + contraintes complÃ©mentaires
+-- Ã€ appliquer aprÃ¨s la migration Prisma (0001_init).
 -- ============================================================
 -- Principe :
 --   - L'application ouvre une transaction et pose les variables de session :
 --       SET LOCAL app.user_id = '<cuid>';
 --       SET LOCAL app.is_platform_admin = 'true'|'false';
 --   - Les politiques RLS s'appuient sur ces variables.
---   - Le rôle applicatif (app_role) est utilisé par Next.js/Prisma.
---   - Un rôle de migration (migration_role) bypass RLS pour les migrations/admin.
+--   - Le rÃ´le applicatif (app_role) est utilisÃ© par Next.js/Prisma.
+--   - Un rÃ´le de migration (migration_role) bypass RLS pour les migrations/admin.
 -- ============================================================
 
--- ---------- Rôles (à adapter aux noms réels Neon) ----------
--- CREATE ROLE app_role NOLOGIN;
--- CREATE ROLE migration_role NOLOGIN BYPASSRLS;
--- GRANT USAGE ON SCHEMA public TO app_role;
--- GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_role;
--- GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_role;
--- ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_role;
+-- ---------- RÃ´les (Ã  adapter aux noms rÃ©els Neon) ----------
+-- ---------- Rôles (Neon / prod) ----------
+-- app_role: rôle applicatif non-owner, NOBYPASSRLS. Les transactions app font SET LOCAL ROLE app_role.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_role') THEN
+    CREATE ROLE app_role NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END $$;
 
+GRANT USAGE ON SCHEMA public TO app_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_role;
+GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO app_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO app_role;
+
+-- Permet au rôle de connexion courant (owner/login Neon) d'assumer app_role dans la transaction.
+GRANT app_role TO CURRENT_USER;
 -- ---------- Helpers ----------
 CREATE OR REPLACE FUNCTION app_current_user_id()
 RETURNS text
@@ -102,7 +112,7 @@ AS $$
 $$;
 
 -- ============================================================
--- CONTRAINTES COMPLÉMENTAIRES (intégrité métier)
+-- CONTRAINTES COMPLÃ‰MENTAIRES (intÃ©gritÃ© mÃ©tier)
 -- ============================================================
 
 -- 1 admin actif max par classe
@@ -115,12 +125,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_role_one_active_coadmin_per_class
   ON role_assignments ("classId")
   WHERE role = 'CO_ADMIN_CLASS' AND status = 'ACTIVE' AND "classId" IS NOT NULL;
 
--- 1 admin actif max par lycée
+-- 1 admin actif max par lycÃ©e
 CREATE UNIQUE INDEX IF NOT EXISTS uq_role_one_active_admin_per_school
   ON role_assignments ("schoolId")
   WHERE role = 'ADMIN_SCHOOL' AND status = 'ACTIVE' AND "schoolId" IS NOT NULL;
 
--- 1 co-admin actif max par lycée
+-- 1 co-admin actif max par lycÃ©e
 CREATE UNIQUE INDEX IF NOT EXISTS uq_role_one_active_coadmin_per_school
   ON role_assignments ("schoolId")
   WHERE role = 'CO_ADMIN_SCHOOL' AND status = 'ACTIVE' AND "schoolId" IS NOT NULL;
@@ -130,22 +140,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_role_request_active_per_user_scope
   ON role_requests ("userId", "roleType", COALESCE("classId", ''), COALESCE("schoolId", ''))
   WHERE status = 'PENDING';
 
--- Unicité mur GLOBAL (pas de classId/schoolId)
+-- UnicitÃ© mur GLOBAL (pas de classId/schoolId)
 CREATE UNIQUE INDEX IF NOT EXISTS uq_wall_global_single
   ON walls (type)
   WHERE type = 'GLOBAL';
 
--- Unicité mur SCHOOL par lycée
+-- UnicitÃ© mur SCHOOL par lycÃ©e
 CREATE UNIQUE INDEX IF NOT EXISTS uq_wall_school_per_school
   ON walls (type, "schoolId")
   WHERE type = 'SCHOOL' AND "schoolId" IS NOT NULL;
 
--- Unicité mur classe par classe (private/public)
+-- UnicitÃ© mur classe par classe (private/public)
 CREATE UNIQUE INDEX IF NOT EXISTS uq_wall_class_per_type
   ON walls (type, "classId")
   WHERE type IN ('CLASS_PRIVATE', 'CLASS_PUBLIC') AND "classId" IS NOT NULL;
 
--- Consentement : empêcher le retour automatique de REFUSED/DECEASED_NO_CONSENT vers CONSENTED via trigger
+-- Consentement : empÃªcher le retour automatique de REFUSED/DECEASED_NO_CONSENT vers CONSENTED via trigger
 CREATE OR REPLACE FUNCTION enforce_consent_definitive()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -166,7 +176,7 @@ CREATE TRIGGER trg_consent_definitive
 BEFORE UPDATE OF status ON consents
 FOR EACH ROW EXECUTE FUNCTION enforce_consent_definitive();
 
--- Teacher consent : même règle
+-- Teacher consent : mÃªme rÃ¨gle
 DROP TRIGGER IF EXISTS trg_teacher_consent_definitive ON teacher_consents;
 CREATE TRIGGER trg_teacher_consent_definitive
 BEFORE UPDATE OF status ON teacher_consents
@@ -177,7 +187,7 @@ CREATE OR REPLACE FUNCTION touch_updated_at()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN NEW."updatedAt" = now(); RETURN NEW; END; $$;
 
--- (Prisma gère @updatedAt, trigger optionnel en défense en profondeur)
+-- (Prisma gÃ¨re @updatedAt, trigger optionnel en dÃ©fense en profondeur)
 
 -- ============================================================
 -- ACTIVATION RLS
@@ -216,11 +226,42 @@ ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ethics_charter_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE charter_acceptances ENABLE ROW LEVEL SECURITY;
 
--- Forcer RLS même pour le owner de table (sauf rôles BYPASSRLS)
+-- Forcer RLS mÃªme pour le owner de table (sauf rÃ´les BYPASSRLS)
 ALTER TABLE users FORCE ROW LEVEL SECURITY;
 ALTER TABLE consents FORCE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
 ALTER TABLE family_consent_requests FORCE ROW LEVEL SECURITY;
+ALTER TABLE accounts FORCE ROW LEVEL SECURITY;
+ALTER TABLE sessions FORCE ROW LEVEL SECURITY;
+ALTER TABLE verification_tokens FORCE ROW LEVEL SECURITY;
+ALTER TABLE schools FORCE ROW LEVEL SECURITY;
+ALTER TABLE classes FORCE ROW LEVEL SECURITY;
+ALTER TABLE class_memberships FORCE ROW LEVEL SECURITY;
+ALTER TABLE sponsorships FORCE ROW LEVEL SECURITY;
+ALTER TABLE consent_history FORCE ROW LEVEL SECURITY;
+ALTER TABLE teachers FORCE ROW LEVEL SECURITY;
+ALTER TABLE class_teachers FORCE ROW LEVEL SECURITY;
+ALTER TABLE teacher_consents FORCE ROW LEVEL SECURITY;
+ALTER TABLE role_requests FORCE ROW LEVEL SECURITY;
+ALTER TABLE role_assignments FORCE ROW LEVEL SECURITY;
+ALTER TABLE walls FORCE ROW LEVEL SECURITY;
+ALTER TABLE wall_state_changes FORCE ROW LEVEL SECURITY;
+ALTER TABLE media FORCE ROW LEVEL SECURITY;
+ALTER TABLE media_wall_placements FORCE ROW LEVEL SECURITY;
+ALTER TABLE face_detections FORCE ROW LEVEL SECURITY;
+ALTER TABLE media_tag_suggestions FORCE ROW LEVEL SECURITY;
+ALTER TABLE media_tags FORCE ROW LEVEL SECURITY;
+ALTER TABLE comments FORCE ROW LEVEL SECURITY;
+ALTER TABLE reconstructions FORCE ROW LEVEL SECURITY;
+ALTER TABLE reconstruction_participants FORCE ROW LEVEL SECURITY;
+ALTER TABLE teacher_votes FORCE ROW LEVEL SECURITY;
+ALTER TABLE reports FORCE ROW LEVEL SECURITY;
+ALTER TABLE moderation_actions FORCE ROW LEVEL SECURITY;
+ALTER TABLE notifications FORCE ROW LEVEL SECURITY;
+ALTER TABLE ethics_charter_versions FORCE ROW LEVEL SECURITY;
+ALTER TABLE charter_acceptances FORCE ROW LEVEL SECURITY;
+ALTER TABLE vector_documents FORCE ROW LEVEL SECURITY;
+ALTER TABLE media_promotions FORCE ROW LEVEL SECURITY;
 
 -- ============================================================
 -- POLICIES
@@ -236,11 +277,11 @@ DROP POLICY IF EXISTS users_update_self ON users;
 CREATE POLICY users_update_self ON users
 FOR UPDATE USING (id = app_current_user_id() OR app_is_platform_admin())
 WITH CHECK (id = app_current_user_id() OR app_is_platform_admin());
--- Insert/delete gérés par service auth/migration (bypass) ou admin.
+-- Insert/delete gÃ©rÃ©s par service auth/migration (bypass) ou admin.
 
 -- ---------- accounts / sessions / verification_tokens ----------
--- Ces tables sont gérées par NextAuth via le rôle applicatif.
--- On restreint à l'utilisateur courant ; le flux auth server-side utilise une transaction avec app.user_id.
+-- Ces tables sont gÃ©rÃ©es par NextAuth via le rÃ´le applicatif.
+-- On restreint Ã  l'utilisateur courant ; le flux auth server-side utilise une transaction avec app.user_id.
 DROP POLICY IF EXISTS accounts_self ON accounts;
 CREATE POLICY accounts_self ON accounts
 FOR ALL USING ("userId" = app_current_user_id() OR app_is_platform_admin())
@@ -251,7 +292,7 @@ CREATE POLICY sessions_self ON sessions
 FOR ALL USING ("userId" = app_current_user_id() OR app_is_platform_admin())
 WITH CHECK ("userId" = app_current_user_id() OR app_is_platform_admin());
 
--- verification_tokens : pas d'accès direct client ; accès via service role/migration uniquement.
+-- verification_tokens : pas d'accÃ¨s direct client ; accÃ¨s via service role/migration uniquement.
 DROP POLICY IF EXISTS verification_tokens_admin_only ON verification_tokens;
 CREATE POLICY verification_tokens_admin_only ON verification_tokens
 FOR ALL USING (app_is_platform_admin())
@@ -424,7 +465,7 @@ WITH CHECK (
 );
 
 -- ---------- family_consent_requests ----------
--- Accès public par token géré côté serveur (service role) ; ici on limite aux admins concernés.
+-- AccÃ¨s public par token gÃ©rÃ© cÃ´tÃ© serveur (service role) ; ici on limite aux admins concernÃ©s.
 DROP POLICY IF EXISTS family_requests_select ON family_consent_requests;
 CREATE POLICY family_requests_select ON family_consent_requests
 FOR SELECT USING (
@@ -803,7 +844,7 @@ CREATE POLICY moderation_actions_insert ON moderation_actions
 FOR INSERT WITH CHECK ("actorId" = app_current_user_id());
 
 -- ---------- audit_logs ----------
--- Lecture restreinte ; écriture via service/app transaction.
+-- Lecture restreinte ; Ã©criture via service/app transaction.
 DROP POLICY IF EXISTS audit_logs_select ON audit_logs;
 CREATE POLICY audit_logs_select ON audit_logs
 FOR SELECT USING (
@@ -857,7 +898,7 @@ DROP POLICY IF EXISTS vector_documents_write_service ON vector_documents;
 CREATE POLICY vector_documents_write_service ON vector_documents
 FOR ALL USING (app_is_platform_admin())
 WITH CHECK (app_is_platform_admin());
--- Note: en production, l'écriture est faite par le service role (BYPASSRLS) / worker.
+-- Note: en production, l'Ã©criture est faite par le service role (BYPASSRLS) / worker.
 
 -- ---------- media_promotions ----------
 ALTER TABLE media_promotions ENABLE ROW LEVEL SECURITY;
@@ -879,3 +920,4 @@ FOR UPDATE USING (
   app_is_platform_admin()
   OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId"))))
 );
+
