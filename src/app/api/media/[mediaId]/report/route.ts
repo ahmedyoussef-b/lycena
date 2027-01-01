@@ -17,14 +17,20 @@ export async function POST(req: Request, { params }: { params: { mediaId: string
   if (!media0) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
   try { await requireActiveClassMember(session.user.id, media0.classId); } catch (e: any) { if (e instanceof ServiceError) return NextResponse.json({ error: e.code }, { status: e.status }); return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 }); }
 
-  const report = await withRlsContext({ userId: session.user.id }, async (tx) => {
-    const media = await tx.media.findUnique({ where: { id: params.mediaId } });
-    if (!media) throw new Error('NOT_FOUND');
-    const created = await tx.report.create({ data: { reporterId: session.user.id!, targetType: 'MEDIA', mediaId: media.id, reason: body.reason, details: body.details, status: 'OPEN' } });
-    await tx.media.update({ where: { id: media.id }, data: { status: 'FLAGGED' } });
-    await tx.auditLog.create({ data: { actorId: session.user.id!, action: 'MODERATION', entityType: 'Report', entityId: created.id, classId: media.classId, after: { reason: body.reason, mediaId: media.id } } });
-    return created;
-  });
+  let report;
+  try {
+    report = await withRlsContext({ userId: session.user.id }, async (tx) => {
+      const media = await tx.media.findUnique({ where: { id: params.mediaId } });
+      if (!media) throw new ServiceError(404, 'NOT_FOUND');
+      const created = await tx.report.create({ data: { reporterId: session.user.id!, targetType: 'MEDIA', mediaId: media.id, reason: body.reason, details: body.details, status: 'OPEN' } });
+      await tx.media.update({ where: { id: media.id }, data: { status: 'FLAGGED' } });
+      await tx.auditLog.create({ data: { actorId: session.user.id!, action: 'MODERATION', entityType: 'Report', entityId: created.id, classId: media.classId, after: { reason: body.reason, mediaId: media.id } } });
+      return created;
+    });
+  } catch (e: any) {
+    if (e instanceof ServiceError) return NextResponse.json({ error: e.code }, { status: e.status });
+    return NextResponse.json({ error: 'REPORT_FAILED', detail: e?.message ?? String(e) }, { status: 500 });
+  }
 
   // notify class admins (best effort)
   const admins = await prisma.roleAssignment.findMany({ where: { classId: media0.classId, status: 'ACTIVE', role: { in: ['ADMIN_CLASS', 'CO_ADMIN_CLASS'] as any } }, include: { user: true } });

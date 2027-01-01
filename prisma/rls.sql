@@ -371,6 +371,13 @@ FOR SELECT USING (
     WHERE cm.id = "targetMembershipId"
       AND (cm."userId" = app_current_user_id() OR app_is_class_admin(cm."classId"))
   )
+  OR EXISTS (
+    SELECT 1 FROM class_memberships target
+    JOIN class_memberships me ON me."classId" = target."classId"
+    WHERE target.id = "targetMembershipId"
+      AND me."userId" = app_current_user_id()
+      AND me.status = 'ACTIVE'
+  )
   OR app_is_platform_admin()
 );
 DROP POLICY IF EXISTS sponsorships_insert_active_member ON sponsorships;
