@@ -57,6 +57,17 @@ test.describe('F4 — Rôles (CA-D07, CA-D08)', () => {
       update: {},
       create: { id: 'test-school-no-admin', name: 'Lycée Sans Admin', city: 'Lyon', country: 'FR', slug: 'lycee-sans-admin' },
     });
+    // Requester must be a school member (RLS policy requires it).
+    const cls2 = await db.class.upsert({
+      where: { id: 'test-class-school-no-admin' },
+      update: {},
+      create: { id: 'test-class-school-no-admin', schoolId: school2.id, name: 'Classe Sans Admin Lycée', promoYear: 2024, slug: 'classe-sans-admin-lycee' },
+    });
+    await db.classMembership.upsert({
+      where: { classId_userId: { classId: cls2.id, userId: requester.id } },
+      update: { status: 'ACTIVE' },
+      create: { classId: cls2.id, userId: requester.id, status: 'ACTIVE' },
+    });
 
     await loginAs(page, SEED.users.membre2);
     const create = await page.request.post('/api/role-requests', {

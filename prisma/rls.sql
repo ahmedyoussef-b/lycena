@@ -339,7 +339,7 @@ FOR SELECT USING (
   OR app_is_class_admin("classId")
   OR app_is_platform_admin()
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
-  OR (status = 'ACTIVE' AND app_is_class_member("classId")) -- membres voient la liste de leur classe
+  OR app_is_class_member("classId") -- active members can read memberships in their class (needed for sponsorship/list)
 );
 DROP POLICY IF EXISTS memberships_insert_self ON class_memberships;
 CREATE POLICY memberships_insert_self ON class_memberships
@@ -351,12 +351,14 @@ FOR UPDATE USING (
   OR app_is_class_admin("classId")
   OR app_is_platform_admin()
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+  OR app_is_class_member("classId") -- needed for sponsorship status transitions (service-enforced)
 )
 WITH CHECK (
   "userId" = app_current_user_id()
   OR app_is_class_admin("classId")
   OR app_is_platform_admin()
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
+  OR app_is_class_member("classId")
 );
 
 -- ---------- sponsorships ----------
@@ -647,12 +649,14 @@ FOR UPDATE USING (
   OR app_is_class_admin("classId")
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   OR app_is_platform_admin()
+  OR app_is_class_member("classId") -- members can flag/report (service-enforced)
 )
 WITH CHECK (
   "uploadedById" = app_current_user_id()
   OR app_is_class_admin("classId")
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   OR app_is_platform_admin()
+  OR app_is_class_member("classId")
 );
 
 -- ---------- media_wall_placements ----------
@@ -672,14 +676,16 @@ FOR ALL USING (
   EXISTS (SELECT 1 FROM walls w WHERE w.id = "wallId" AND (
     app_is_platform_admin()
     OR (w."classId" IS NOT NULL AND (app_is_class_admin(w."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = w."classId" AND app_is_school_admin(c."schoolId"))))
-    OR (w."schoolId" IS NOT NULL AND app_is_school_admin(w."schoolId"))
+    OR (w."schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
+    OR (w."classId" IS NOT NULL AND app_is_class_member(w."classId"))
   ))
 )
 WITH CHECK (
   EXISTS (SELECT 1 FROM walls w WHERE w.id = "wallId" AND (
     app_is_platform_admin()
     OR (w."classId" IS NOT NULL AND (app_is_class_admin(w."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = w."classId" AND app_is_school_admin(c."schoolId"))))
-    OR (w."schoolId" IS NOT NULL AND app_is_school_admin(w."schoolId"))
+    OR (w."schoolId" IS NOT NULL AND app_is_school_admin("schoolId"))
+    OR (w."classId" IS NOT NULL AND app_is_class_member(w."classId"))
   ))
 );
 
