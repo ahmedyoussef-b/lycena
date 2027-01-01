@@ -23,7 +23,15 @@ export async function POST(req: Request, { params }: { params: { mediaId: string
       const media = await tx.media.findUnique({ where: { id: params.mediaId } });
       if (!media) throw new ServiceError(404, 'NOT_FOUND');
       const created = await tx.report.create({ data: { reporterId: session.user.id!, targetType: 'MEDIA', mediaId: media.id, reason: body.reason, details: body.details, status: 'OPEN' } });
-      await tx.media.updateMany({ where: { id: media.id }, data: { status: 'FLAGGED' } });
+      const diag = await tx.$queryRawUnsafe<any[]>(
+        `SELECT app_is_class_member($1) as is_member, app_is_class_admin($1) as is_admin, app_current_user_id() as uid, current_setting('app.user_id', true) as guc, current_user as db_user`,
+        media.classId,
+      );
+      try {
+        await tx.media.updateMany({ where: { id: media.id }, data: { status: 'FLAGGED' } });
+      } catch (ue: any) {
+        throw new Error(`UPDATE_FAILED diag=${JSON.stringify(diag)} cause=${ue?.message ?? String(ue)}`);
+      }
       await tx.auditLog.create({ data: { actorId: session.user.id!, action: 'MODERATION', entityType: 'Report', entityId: created.id, classId: media.classId, after: { reason: body.reason, mediaId: media.id } } });
       return created;
     });
