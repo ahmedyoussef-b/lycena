@@ -805,21 +805,24 @@ CREATE POLICY reconstructions_select ON reconstructions
 FOR SELECT USING (
   app_is_platform_admin()
   OR app_is_class_admin("classId")
+  OR app_is_class_member("classId")
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   OR (status = 'PUBLISHED' AND app_is_class_member("classId"))
 );
 DROP POLICY IF EXISTS reconstructions_insert ON reconstructions;
 CREATE POLICY reconstructions_insert ON reconstructions
-FOR INSERT WITH CHECK (app_is_class_admin("classId") AND "createdById" = app_current_user_id());
+FOR INSERT WITH CHECK ((app_is_class_admin("classId") OR app_is_class_member("classId")) AND "createdById" = app_current_user_id());
 DROP POLICY IF EXISTS reconstructions_update ON reconstructions;
 CREATE POLICY reconstructions_update ON reconstructions
 FOR UPDATE USING (
   app_is_platform_admin()
   OR app_is_class_admin("classId")
+  OR app_is_class_member("classId")
 )
 WITH CHECK (
   app_is_platform_admin()
   OR app_is_class_admin("classId")
+  OR app_is_class_member("classId")
 );
 
 DROP POLICY IF EXISTS reconstruction_participants_select ON reconstruction_participants;
@@ -832,10 +835,10 @@ FOR SELECT USING (
 DROP POLICY IF EXISTS reconstruction_participants_write ON reconstruction_participants;
 CREATE POLICY reconstruction_participants_write ON reconstruction_participants
 FOR ALL USING (
-  EXISTS (SELECT 1 FROM reconstructions r WHERE r.id = "reconstructionId" AND (app_is_class_admin(r."classId") OR app_is_platform_admin()))
+  EXISTS (SELECT 1 FROM reconstructions r WHERE r.id = "reconstructionId" AND (app_is_class_admin(r."classId") OR app_is_class_member(r."classId") OR app_is_platform_admin()))
 )
 WITH CHECK (
-  EXISTS (SELECT 1 FROM reconstructions r WHERE r.id = "reconstructionId" AND (app_is_class_admin(r."classId") OR app_is_platform_admin()))
+  EXISTS (SELECT 1 FROM reconstructions r WHERE r.id = "reconstructionId" AND (app_is_class_admin(r."classId") OR app_is_class_member(r."classId") OR app_is_platform_admin()))
 );
 
 -- ---------- teacher_votes ----------
