@@ -18,7 +18,8 @@
     "prisma:seed:test": "tsx prisma/seed-test.ts",
     "prisma:seed:pilot": "tsx prisma/seed-pilot.ts",
     "pre-go-live-check": "tsx scripts/pre-go-live-check.ts",
-    "prisma:studio": "prisma studio"
+    "prisma:studio": "prisma studio",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.7.4",
