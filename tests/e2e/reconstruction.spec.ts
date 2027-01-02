@@ -17,7 +17,7 @@ test.describe('E07 — Reconstitution (US-E07)', () => {
       expect(['NO_ELIGIBLE_PARTICIPANTS']).toContain(body.error);
       return;
     }
-    expect(create.status()).toBe(201);
+    expect(create.status(), await create.text()).toBe(201);
     const created = await create.json();
     expect(created.item.status).toBe('DRAFT');
 

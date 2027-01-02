@@ -42,6 +42,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ item }, { status: 201 });
   } catch (e: any) {
     if (e instanceof ServiceError) return NextResponse.json({ error: e.code }, { status: e.status });
-    return NextResponse.json({ error: "INTERNAL_ERROR" }, { status: 500 });
+    console.error('[reconstitutions.create] failed', e);
+    return NextResponse.json({ error: "INTERNAL_ERROR", detail: e?.message ?? String(e) }, { status: 500 });
   }
 }

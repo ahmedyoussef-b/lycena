@@ -80,6 +80,30 @@ AS $$
   );
 $$;
 
+-- Targeted helper for report flow (avoids RLS WITH CHECK edge-case on media UPDATE under FORCE RLS + app_role)
+CREATE OR REPLACE FUNCTION app_flag_media_for_report(p_media_id text, p_class_id text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+SET row_security = off
+AS $$
+DECLARE
+  v_updated int;
+BEGIN
+  IF NOT (app_is_class_member(p_class_id) OR app_is_class_admin(p_class_id) OR app_is_platform_admin()) THEN
+    RAISE EXCEPTION 'not_allowed_to_report_media' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE media
+  SET status = 'FLAGGED', "updatedAt" = NOW()
+  WHERE id = p_media_id AND "classId" = p_class_id;
+
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+  RETURN v_updated > 0;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION app_is_school_admin(p_school_id text)
 RETURNS boolean
 LANGUAGE sql
@@ -660,15 +684,13 @@ FOR UPDATE USING (
   OR app_is_class_admin("classId")
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   OR app_is_platform_admin()
-  OR app_is_class_member("classId") -- members can flag/report (service-enforced)
-  OR EXISTS (SELECT 1 FROM class_memberships cm WHERE cm."classId" = media."classId" AND cm."userId" = app_current_user_id() AND cm.status = 'ACTIVE')
+  OR EXISTS (SELECT 1 FROM class_memberships cm WHERE cm."classId" = media."classId" AND cm."userId" = app_current_user_id() AND cm.status = 'ACTIVE') -- member (flag/report/moderation flow)
 )
 WITH CHECK (
   "uploadedById" = app_current_user_id()
   OR app_is_class_admin("classId")
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   OR app_is_platform_admin()
-  OR app_is_class_member("classId")
   OR EXISTS (SELECT 1 FROM class_memberships cm WHERE cm."classId" = media."classId" AND cm."userId" = app_current_user_id() AND cm.status = 'ACTIVE')
 );
 
@@ -939,4 +961,7 @@ FOR UPDATE USING (
   app_is_platform_admin()
   OR EXISTS (SELECT 1 FROM media m WHERE m.id = "mediaId" AND (app_is_class_admin(m."classId") OR EXISTS (SELECT 1 FROM classes c WHERE c.id = m."classId" AND app_is_school_admin(c."schoolId"))))
 );
+
+
+GRANT EXECUTE ON FUNCTION app_flag_media_for_report(text, text) TO app_role;
 

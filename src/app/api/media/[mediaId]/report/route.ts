@@ -23,7 +23,8 @@ export async function POST(req: Request, { params }: { params: { mediaId: string
       const media = await tx.media.findUnique({ where: { id: params.mediaId } });
       if (!media) throw new ServiceError(404, 'NOT_FOUND');
       const created = await tx.report.create({ data: { reporterId: session.user.id!, targetType: 'MEDIA', mediaId: media.id, reason: body.reason, details: body.details, status: 'OPEN' } });
-      await tx.media.updateMany({ where: { id: media.id }, data: { status: 'FLAGGED' } });
+      // Use SECURITY DEFINER helper to avoid FORCE RLS + app_role WITH CHECK edge-case on media UPDATE.
+      await tx.$queryRawUnsafe(`SELECT app_flag_media_for_report($1, $2)`, media.id, media.classId);
       await tx.auditLog.create({ data: { actorId: session.user.id!, action: 'MODERATION', entityType: 'Report', entityId: created.id, classId: media.classId, after: { reason: body.reason, mediaId: media.id } } });
       return created;
     });

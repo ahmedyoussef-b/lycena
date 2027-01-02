@@ -7,10 +7,9 @@ test.describe('FAM — Consentement famille (US-FAM01)', () => {
   test('admin lycée crée une demande, la famille approuve via token', async ({ page }) => {
     const seed = await getSeed();
 
-    await db.roleAssignment.upsert({
-      where: { id: 'test-ra-school-admin-fam' },
-      update: { status: 'ACTIVE' },
-      create: {
+    await db.roleAssignment.deleteMany({ where: { schoolId: seed.school.id, role: 'ADMIN_SCHOOL', status: 'ACTIVE' } });
+    await db.roleAssignment.create({
+      data: {
         id: 'test-ra-school-admin-fam',
         userId: seed.users[SEED.users.schoolAdmin].id,
         role: 'ADMIN_SCHOOL',
@@ -82,10 +81,9 @@ test.describe('FAM — Consentement famille (US-FAM01)', () => {
   test('famille refuse via token — refus enregistré', async ({ page }) => {
     const seed = await getSeed();
 
-    await db.roleAssignment.upsert({
-      where: { id: 'test-ra-school-admin-fam' },
-      update: { status: 'ACTIVE' },
-      create: {
+    await db.roleAssignment.deleteMany({ where: { schoolId: seed.school.id, role: 'ADMIN_SCHOOL', status: 'ACTIVE' } });
+    await db.roleAssignment.create({
+      data: {
         id: 'test-ra-school-admin-fam',
         userId: seed.users[SEED.users.schoolAdmin].id,
         role: 'ADMIN_SCHOOL',
