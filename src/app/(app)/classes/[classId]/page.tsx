@@ -34,11 +34,12 @@ export default async function ClassPage({ params }: { params: { classId: string 
         </div>
         <div className="text-right text-xs text-muted-foreground">
           <div>Statut membre : {myMembership?.status ?? 'NON MEMBRE'}</div>
-          {!myMembership && session?.user?.id && (
-            <form action={async () => { 'use server'; /* UI simple: utiliser API côté client dans D3.2 */ }}>
-              <Link href={`/classes/${cls.id}/pending`} className="mt-2 inline-block underline">Voir demande / rejoindre</Link>
-            </form>
-          )}
+          <div className="mt-2 flex flex-col items-end gap-1">
+            <Link href={`/classes/${cls.id}/reconstitution` as any} className="underline">Reconstitutions</Link>
+            {!myMembership && session?.user?.id && (
+              <Link href={`/classes/${cls.id}/pending`} className="underline">Voir demande / rejoindre</Link>
+            )}
+          </div>
         </div>
       </div>
 

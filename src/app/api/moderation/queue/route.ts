@@ -18,6 +18,15 @@ export async function GET(req: Request) {
   }
   const where: any = { status: { in: ['PENDING_MODERATION', 'FLAGGED'] } };
   if (classId) where.classId = classId;
-  const items = await prisma.media.findMany({ where, orderBy: { createdAt: 'asc' }, take: 50, include: { uploadedBy: { select: { id: true, name: true, email: true } } } });
+  const items = await prisma.media.findMany({
+    where,
+    orderBy: { createdAt: 'asc' },
+    take: 50,
+    include: {
+      uploadedBy: { select: { id: true, name: true, email: true } },
+      reports: { where: { status: { in: ['OPEN', 'IN_REVIEW'] as any } }, select: { id: true, reason: true, details: true, createdAt: true, reporter: { select: { name: true, email: true } } }, orderBy: { createdAt: 'desc' } },
+      _count: { select: { reports: true } },
+    },
+  });
   return NextResponse.json({ items });
 }

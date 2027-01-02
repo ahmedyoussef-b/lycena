@@ -661,6 +661,7 @@ FOR UPDATE USING (
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   OR app_is_platform_admin()
   OR app_is_class_member("classId") -- members can flag/report (service-enforced)
+  OR EXISTS (SELECT 1 FROM class_memberships cm WHERE cm."classId" = media."classId" AND cm."userId" = app_current_user_id() AND cm.status = 'ACTIVE')
 )
 WITH CHECK (
   "uploadedById" = app_current_user_id()
@@ -668,6 +669,7 @@ WITH CHECK (
   OR EXISTS (SELECT 1 FROM classes c WHERE c.id = "classId" AND app_is_school_admin(c."schoolId"))
   OR app_is_platform_admin()
   OR app_is_class_member("classId")
+  OR EXISTS (SELECT 1 FROM class_memberships cm WHERE cm."classId" = media."classId" AND cm."userId" = app_current_user_id() AND cm.status = 'ACTIVE')
 );
 
 -- ---------- media_wall_placements ----------

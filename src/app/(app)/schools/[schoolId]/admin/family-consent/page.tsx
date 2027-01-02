@@ -7,7 +7,7 @@ export default function FamilyConsentAdminPage({ params }: { params: { schoolId:
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setResult(null);
-    const r = await fetch('/api/family-consent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, teacherId: form.teacherId || undefined }) });
+    const r = await fetch('/api/family-consent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, schoolId: params.schoolId, teacherId: form.teacherId || undefined }) });
     const d = await r.json();
     setResult(r.ok ? `Lien famille généré: ${d.magicLink}` : (d.error ?? 'Erreur'));
   }

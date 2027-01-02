@@ -23,21 +23,14 @@ export async function POST(req: Request, { params }: { params: { mediaId: string
       const media = await tx.media.findUnique({ where: { id: params.mediaId } });
       if (!media) throw new ServiceError(404, 'NOT_FOUND');
       const created = await tx.report.create({ data: { reporterId: session.user.id!, targetType: 'MEDIA', mediaId: media.id, reason: body.reason, details: body.details, status: 'OPEN' } });
-      const diag = await tx.$queryRawUnsafe<any[]>(
-        `SELECT app_is_class_member($1) as is_member, app_is_class_admin($1) as is_admin, app_current_user_id() as uid, current_setting('app.user_id', true) as guc, current_user as db_user`,
-        media.classId,
-      );
-      try {
-        await tx.media.updateMany({ where: { id: media.id }, data: { status: 'FLAGGED' } });
-      } catch (ue: any) {
-        throw new Error(`UPDATE_FAILED diag=${JSON.stringify(diag)} cause=${ue?.message ?? String(ue)}`);
-      }
+      await tx.media.updateMany({ where: { id: media.id }, data: { status: 'FLAGGED' } });
       await tx.auditLog.create({ data: { actorId: session.user.id!, action: 'MODERATION', entityType: 'Report', entityId: created.id, classId: media.classId, after: { reason: body.reason, mediaId: media.id } } });
       return created;
     });
   } catch (e: any) {
     if (e instanceof ServiceError) return NextResponse.json({ error: e.code }, { status: e.status });
-    return NextResponse.json({ error: 'REPORT_FAILED', detail: e?.message ?? String(e) }, { status: 500 });
+    console.error('[report] failed', { mediaId: params.mediaId, userId: session.user.id, error: e });
+    return NextResponse.json({ error: 'REPORT_FAILED' }, { status: 500 });
   }
 
   // notify class admins (best effort)

@@ -12,6 +12,10 @@ export async function GET(_req: Request, { params }: { params: { token: string }
   const item = await prisma.familyConsentRequest.findUnique({ where: { tokenHash: hash(params.token) }, include: { teacher: true, class: { include: { school: true } } } });
   if (!item) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
   if (item.expiresAt && item.expiresAt < new Date()) return NextResponse.json({ error: 'EXPIRED' }, { status: 410 });
+  if (item.status === 'SENT') {
+    await prisma.familyConsentRequest.update({ where: { id: item.id }, data: { status: 'VIEWED', viewedAt: new Date() } }).catch(() => null);
+    item.status = 'VIEWED' as any;
+  }
   return NextResponse.json({ item: { id: item.id, targetType: item.targetType, familyName: item.familyName, relation: item.relation, status: item.status, teacher: item.teacher, class: item.class, expiresAt: item.expiresAt } });
 }
 
