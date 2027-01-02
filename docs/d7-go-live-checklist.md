@@ -3,12 +3,16 @@
 > **GARDE-FOU BLOQUANT** : go-live interdit tant que les items 1–5 ne sont pas cochés avec preuve.
 > Ordre imposé : **risque × dépendance** (un item ne se clôture pas si sa dépendance ne l'est pas).
 
-## 0. Pré-requis — D6 Certification CI (CLOTURÉ)
-- [x] Run CI `CI — Certify MVP` vert sur GitHub Actions
-- [x] URL du run archivée : https://github.com/ahmedyoussef-b/lycena/actions/runs/53028168913
-- [x] SHA certifié : `796d08a`
-- [x] `docs/mvp-validation-report.md` = ✅ CERTIFIÉ CI
+## 0. Prérequis — D6 Certification CI (NON CLÔTURÉ — run courant rouge)
+- [x] Run CI `CI — Certify MVP` vert sur GitHub Actions (historique)
+- [x] URL du run vert archivée : https://github.com/ahmedyoussef-b/lycena/actions/runs/53028168913
+- [x] SHA certifié (historique) : `796d08a` (**périmé — ne pas utiliser comme preuve courante**)
+- [ ] Run courant vert requis : `53183628478` (SHA `d07da75`) = **9/10 PASS, 1 FAIL (`f3`)** — D6 non certifié
+- [x] `docs/mvp-validation-report.md` = historique certifié (à mettre à jour après run final)
 - [ ] 10/10 CA couverts en certif CI complète (CA-D04 famille reste à certifier en E2E dédié)
+
+### Décision D6
+- **D6 non certifié** tant que `f3` n'est pas vert. Reprise `f3` en fin de roadmap, 1 run CI final.
 
 ---
 
@@ -126,3 +130,37 @@
 - [ ] Items 1–5 cochés avec preuves
 - [ ] D7 checklist signée
 - [ ] Go-live autorisé
+
+---
+
+## Roadmap implémentée localement (CI gelé)
+
+| US | Statut | Preuve locale | Preuve CI |
+|---|---|---|---|
+| US-FAM01 | ✅ Delta + E2E | `tsc` + `vitest 8/8` | ⏳ à certifier (run final) |
+| US-E07 | ✅ Partiel (service + tests) | `tsc` + `vitest 14/14` | ⏳ à certifier (run final) |
+| US-E08 | ✅ Partiel (UI + API modération) | `tsc` + `vitest 14/14` | ⏳ à certifier (run final) |
+| US-AC01/AC03 | ✅ Partiel (permissions + UI + tests) | `tsc` + `vitest 18/18` | ⏳ à certifier (run final) |
+
+**Important** : ces US sont **vertes localement** mais **non certifiées CI**. Le run final certifiera tout en bloc.
+
+## S2 — Points de vigilance (audit statique fait)
+
+| Point | Décision | Preuve |
+|---|---|---|
+| `verification_tokens` policy | ✅ Accepté (adapter en owner/BYPASSRLS) | `src/lib/auth.ts` — `PrismaAdapter(prisma)` hors `withRlsContext()` |
+| 10 policies `FOR ALL` avec DELETE | ⚠️ À valider métier (tableau dans rapport RLS) | `docs/d7-rls-smoke-test-report.md` |
+| 23 tables sans DELETE | ✅ OK (soft-delete/append-only) | À confirmer : aucune route n'émet `delete()` |
+
+**Dette runtime** : rôle `app_role` dédié non-owner post-MVP ; `neondb_owner` a `BYPASSRLS=true`, neutralisé par `FORCE RLS` sur 36 tables.
+
+## Blocages D7 restants
+
+| # | Blocage | Action |
+|---|---|---|
+| 1 | `f3` rouge → D6 non certifié | Reprise fin roadmap + 1 run CI final |
+| 2 | Provisioning R2 / Auth / Resend / Upstash / Vercel / domaine | `docs/d7-provisioning-secrets.md` |
+| 3 | S2 runtime confirmé en prod | Smoke test `d7-rls-smoke-test.md` sur Neon prod |
+| 4 | CA-D04 E2E | À certifier au run final |
+| 5 | Smoke prod | Après déploiement Vercel |
+| 6 | CI 10/10 vert (dont `f3`) | Après reprise `f3` |

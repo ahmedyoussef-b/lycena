@@ -75,3 +75,66 @@ Cleanup: done
 
 ## Statut item 2
 - **VALIDÉ** (7/7 PASS, remédiation A+B appliquée, preuve archivée). Ne pas confondre avec go-live global (autres items D7 restent ouverts).
+
+---
+
+## Audit S2 statique (2027-01-01)
+
+### Couverture RLS (`prisma/rls.sql`)
+
+| Élément | Valeur | Verdict |
+|---|---|---|
+| Tables avec `ENABLE` + `FORCE ROW LEVEL SECURITY` | **36** | ✅ Couverture complète |
+| Policies `RESTRICTIVE` | **0** | ✅ Aucune policy restrictive bloquante |
+| Helpers `SECURITY DEFINER` avec `SET row_security = off` | **4** (`app_is_class_member`, `app_is_class_admin`, `app_is_school_admin`, `app_is_school_member`) | ✅ Correct |
+| Fonctions non-`SECURITY DEFINER` | `app_current_user_id`, `app_is_platform_admin` (GUC only) | ✅ Pas de risque |
+| GRANTs `app_role` | `USAGE` + `SELECT/INSERT/UPDATE/DELETE` sur toutes tables + séquences | ✅ Complet |
+| `GRANT app_role TO CURRENT_USER` | Présent | ✅ Permet `SET LOCAL ROLE` |
+
+**Verdict** : l'infrastructure RLS est saine statiquement. Aucun trou de policy, aucun GRANT manquant, aucune fonction `SECURITY DEFINER` sans `SET row_security = off`.
+
+### Points S2 — décisions
+
+#### S2 #1 — `verification_tokens` policy admin-only (`FOR ALL USING (app_is_platform_admin())`)
+
+**Décision** : ✅ **Accepter en l'état pour le MVP**.
+
+**Justification** : `src/lib/auth.ts` utilise `PrismaAdapter(prisma)` sur le client Prisma partagé, **hors `withRlsContext()`**. L'adapter s'exécute donc en `neondb_owner` (BYPASSRLS), et ses lectures/écritures sur `verification_tokens` ne dépendent pas des GUC `app.user_id`/`app.is_platform_admin`. Les chemins applicatifs via RLS restent protégés par les policies.
+
+**Dette** : si un futur rôle runtime non-`BYPASSRLS` (ex. `app_role` dédié) est utilisé par l'adapter, ajouter une policy dédiée ou une connexion séparée "auth".
+
+#### S2 #2 — Policies `FOR ALL` (incluent DELETE)
+
+**Décision** : ⚠️ **Conserver par défaut, valider métier explicitement, tracer**.
+
+**10 policies `FOR ALL`** identifiées :
+
+| Policy | Table | DELETE voulu ? | Justification |
+|---|---|---|---|
+| `accounts_self` | `accounts` | ✅ Oui | Self-cleanup OAuth |
+| `sessions_self` | `sessions` | ✅ Oui | Self-cleanup session |
+| `verification_tokens_admin_only` | `verification_tokens` | ✅ Oui | Admin only, cleanup |
+| `teachers_write_school_admin` | `teachers` | ❓ À confirmer produit | Admin lycée |
+| `class_teachers_write` | `class_teachers` | ❓ À confirmer produit | Jonction classe-prof |
+| `teacher_consents_write` | `teacher_consents` | ❓ À confirmer produit | Consentement prof |
+| `placements_write` | `media_wall_placements` | ❓ À confirmer produit | Placement média-mur |
+| `reconstruction_participants_write` | `reconstruction_participants` | ❓ À confirmer produit | Participants reconstitution |
+| `charter_versions_write` | `ethics_charter_versions` | ❓ À confirmer produit | Versions charte |
+| `vector_documents_write_service` | `vector_documents` | ✅ Oui | Service IA cleanup |
+
+**Action** : ajouter ce tableau au rapport, demander validation produit pour les `❓`. Aucun changement de policy maintenant.
+
+#### S2 #3 — Tables avec policies mais sans DELETE
+
+**Décision** : ✅ **OK (pas d'exposition DELETE par défaut)**.
+
+**23 tables** concernées : `users`, `schools`, `classes`, `class_memberships`, `consents`, `consent_history`, `media`, `reports`, `audit_logs`, `notifications`, `moderation_actions`, `media_tags`, `media_tag_suggestions`, `media_promotions`, `face_detections`, `family_consent_requests`, `role_assignments`, `role_requests`, `sponsorships`, `teachers` (via policy), `walls`, `wall_state_changes`, `reconstructions`.
+
+**Justification** : modèle append/audit/soft-state. Les suppressions passent par `deletedAt` (soft delete) ou des transitions d'état, pas par `DELETE` SQL.
+
+**Action** : confirmer qu'aucune route API n'émet `prisma.X.delete()` sur ces tables. À documenter.
+
+### Dette runtime (post-MVP)
+
+- **Rôle runtime dédié non-owner** : `neondb_owner` a `BYPASSRLS=true`, ce qui **bypass RLS sur les tables sans `FORCE RLS`**. Avec `FORCE RLS` activé sur 36 tables, le bypass est neutralisé pour ces tables, mais un rôle `app_role` dédié (sans `BYPASSRLS`) reste la posture cible post-MVP.
+- **Instrumentation `f3`** : `src/app/api/media/[mediaId]/report/route.ts` conserve l'instrumentation `{ error, detail }` jusqu'au vert `f3`.
