@@ -968,3 +968,14 @@ FOR UPDATE USING (
 
 GRANT EXECUTE ON FUNCTION app_flag_media_for_report(text, text) TO app_role;
 
+-- =====================================================
+-- S2-auth (D7): NextAuth adapter uses PrismaAdapter(prisma) outside withRlsContext()
+-- with database session strategy in prod. FORCE RLS would block adapter owner ops.
+-- Keep RLS ENABLED (app_role remains scoped); remove FORCE on adapter-managed tables.
+-- =====================================================
+ALTER TABLE verification_tokens NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE accounts NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE sessions NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE users NO FORCE ROW LEVEL SECURITY;
+
+
