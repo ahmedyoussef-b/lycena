@@ -37,8 +37,12 @@ export async function createClassReconstruction(params: {
 
     const memberships = await tx.classMembership.findMany({
       where: { classId: params.classId },
-      include: { user: { select: { id: true, isDeleted: true, excludedFromReconstitution: true } } },
     });
+    const users = await tx.user.findMany({
+      where: { id: { in: memberships.map((m) => m.userId) } },
+      select: { id: true, isDeleted: true, excludedFromReconstitution: true },
+    });
+    const userById = new Map(users.map((u) => [u.id, u]));
 
     const consentRows = await tx.consent.findMany({
       where: { userId: { in: memberships.map((m) => m.userId) }, type: consentType as any },
@@ -48,9 +52,10 @@ export async function createClassReconstruction(params: {
 
     const participants = memberships.map((m) => {
       const consentStatus = consentByUser.get(m.userId) ?? null;
+      const user = userById.get(m.userId);
       const decision = canIncludeParticipant({
         membershipStatus: m.status,
-        user: m.user,
+        user,
         consentStatus,
       });
       return {
@@ -117,12 +122,17 @@ export async function listClassReconstitutions(params: { actorId: string; isPlat
 }
 
 export async function assertReconstructionShareable(reconstructionId: string) {
-  const r = await prisma.reconstruction.findUnique({ where: { id: reconstructionId }, include: { participants: { include: { user: { select: { id: true, isDeleted: true, excludedFromReconstitution: true } } } } } });
+  const r = await prisma.reconstruction.findUnique({ where: { id: reconstructionId }, include: { participants: true } });
   if (!r) throw new ServiceError(404, 'NOT_FOUND');
+  const userIds = r.participants.map((p) => p.userId).filter((id): id is string => Boolean(id));
+  const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, isDeleted: true, excludedFromReconstitution: true } }) : [];
+  const userById = new Map(users.map((u) => [u.id, u]));
+
   for (const p of r.participants) {
     if (!p.included) continue;
     if (p.participantType === 'STUDENT') {
-      if (!isEligibleForReconstitution(p.user)) throw new ServiceError(403, 'RECONSTRUCTION_CONTAINS_EXCLUDED_USER');
+      const user = p.userId ? userById.get(p.userId) : null;
+      if (!isEligibleForReconstitution(user)) throw new ServiceError(403, 'RECONSTRUCTION_CONTAINS_EXCLUDED_USER');
       // consent must still be granted
       if (p.userId) {
         const consentType = consentTypeForReconstruction(r.type as any);
