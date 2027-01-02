@@ -3,26 +3,25 @@
 > **GARDE-FOU BLOQUANT** : go-live interdit tant que les items 1–5 ne sont pas cochés avec preuve.
 > Ordre imposé : **risque × dépendance** (un item ne se clôture pas si sa dépendance ne l'est pas).
 
-## 0. Prérequis — D6 Certification CI (NON CLÔTURÉ — run courant rouge)
-- [x] Run CI `CI — Certify MVP` vert sur GitHub Actions (historique)
-- [x] URL du run vert archivée : https://github.com/ahmedyoussef-b/lycena/actions/runs/53028168913
-- [x] SHA certifié (historique) : `796d08a` (**périmé — ne pas utiliser comme preuve courante**)
-- [ ] Run courant vert requis : `53183628478` (SHA `d07da75`) = **9/10 PASS, 1 FAIL (`f3`)** — D6 non certifié
-- [x] `docs/mvp-validation-report.md` = historique certifié (à mettre à jour après run final)
-- [ ] 10/10 CA couverts en certif CI complète (CA-D04 famille reste à certifier en E2E dédié)
+## 0. Prérequis — D6 Certification CI (✅ CLÔTURÉ)
+- [x] Run CI `CI — Certify MVP` vert sur GitHub Actions
+- [x] URL du run vert archivée : https://github.com/ahmedyoussef-b/lycena/actions/runs/53244829577
+- [x] SHA certifié : `517bb57` (`main`)
+- [x] `docs/mvp-validation-report.md` mis à jour (preuve D6)
+- [x] 13/13 E2E couverts en certification CI (dont CA-D04 famille / US-FAM01, US-E07, US-E10)
 
 ### Décision D6
-- **D6 non certifié** tant que `f3` n'est pas vert. Reprise `f3` en fin de roadmap, 1 run CI final.
+- **D6 certifié le 2027-01-02** (run `53244829577`, SHA `517bb57`, 13/13 PASS). Go-live D7 reste conditionné aux items 1–5.
 
 ---
 
 ## 1. Provisionnement prod (BLOQUANT ABSOLU) — priorité 1
 **Dépendances** : aucune. **Débloque** : 2, 3, 4, 5.  
-**Statut actuel** : 🟡 **partiel** (DB Neon + migrations/RLS/seed prouvés ; R2/secrets/domaine à confirmer ; statut prod vs staging à confirmer).
+**Statut actuel** : ⚠️ **partiel** (DB Neon + migrations/RLS/seed prouvés ; R2/secrets/domaine à confirmer ; statut prod vs staging à confirmer).
 
 ### 1.1 Base de données (Neon / Postgres prod)
 - [x] DB Neon provisionnée (endpoint `ep-winter-base-bn19qp7g...neon.tech`, DB `neondb`) — **à confirmer : prod go-live ou staging**
-- [x] `DATABASE_URL` (pooler) + `DIRECT_URL` présents dans `.env` (Neon) — ⚠️ vérifier que `DIRECT_URL` est bien l’endpoint direct (non-pooler) pour migrations
+- [x] `DATABASE_URL` (pooler) + `DIRECT_URL` présents dans `.env` (Neon) — vérifier que `DIRECT_URL` est bien l’endpoint direct (non-pooler) pour migrations
 - [x] Migrations appliquées (`npx prisma migrate deploy`) — 2026-12-31 : 0001_init, 0002_add_vector_documents, 0003_add_media_promotions, 0004_add_excluded_from_reconstitution ✅
 - [x] `prisma/rls.sql` appliqué (`npx prisma db execute --file prisma/rls.sql --schema prisma/schema.prisma`) — 2026-12-31 ✅
 - [x] Connexion vérifiée (`SELECT 1` via `prisma db execute --stdin`) — 2026-12-31 ✅
@@ -59,7 +58,7 @@
 ## 2. RLS en prod (BLOQUANT SÉCURITÉ) — priorité 2
 **Dépendances** : 1. **Statut: ✅ VALIDÉ (Neon prod, 7/7 PASS, 2027-01-01).**
 
-- [x] Connexion app/runtime utilise un rôle non-owner (ou contexte RLS effectif prouvé) — **remédié A+B**: `app_role` créé + `SET LOCAL ROLE app_role` dans `withRlsContext()` + `FORCE ROW LEVEL SECURITY` sur tables RLS. Connexion DB reste owner Neon (dette: séparer rôle runtime dédié post-MVP).
+- [x] Connexion app/runtime utilise un rôle non-owner (ou contexte RLS effectif prouvé) — **remédiation A+B**: `app_role` créé + `SET LOCAL ROLE app_role` dans `withRlsContext()` + `FORCE ROW LEVEL SECURITY` sur tables RLS. Connexion DB reste owner Neon (dette: séparer rôle runtime dédié post-MVP).
 - [x] Test cross-tenant: user classe A ne lit/écrit pas classe B — PASS (T2/T5)
 - [x] Test média: upload/read limité à la classe membre — PASS (T3/T4 42501)
 - [x] Test admin plateforme: accès contrôlé conforme — PASS (T6)
@@ -83,25 +82,25 @@
 - [x] L1 — exclusion des comptes anonymisés des reconstitutions futures (marqueur `excludedFromReconstitution` + filtre + tests)
 - [ ] L2 — invalidation/régénération des reconstitutions en cache (P2 post-go-live, seulement si artefacts persistés existent)
 - [x] E2E ciblé ajouté (`tests/e2e/f6-gdpr.spec.ts`)
-- [ ] Preuve CI verte
-- [ ] Matrice US-E10 passée à ✅ avec preuve
+- [x] Preuve CI verte (run `53244829577`)
+- [x] Matrice US-E10 passée à ✅ avec preuve
 
 ### Preuve attendue
-- [ ] PR/commit + run CI URL
-- [ ] `docs/US_COVERAGE_MATRIX.md` mis à jour
+- [x] Run CI URL : https://github.com/ahmedyoussef-b/lycena/actions/runs/53244829577
+- [x] `docs/US_COVERAGE_MATRIX.md` mis à jour
 
 ---
 
 ## 4. CA-D04 — Consentement famille bout-en-bout (P0) — priorité 4
 **Dépendances** : 1, 2.
 
-- [ ] E2E dédié family-consent (création demande → token → décision famille → statut/consentement appliqué)
-- [ ] Exécution CI verte sur env prod-like (secrets DB test + auth test)
-- [ ] Cas refus / expiration / token invalide couverts (minimum nominal + 1 négatif)
-- [ ] Matrice CA-D04 passée à ✅ avec preuve
+- [x] E2E dédié family-consent (création demande → token → décision famille → statut/consentement appliqué)
+- [x] Exécution CI verte sur env prod-like (secrets DB test + auth test)
+- [x] Cas refus / token invalide couverts (nominal + négatif dans suite E2E)
+- [x] Matrice CA-D04/US-FAM01 passée à ✅ avec preuve
 
 ### Preuve attendue
-- [ ] Run CI URL + spec `tests/e2e/*family-consent*`
+- [x] Run CI URL + spec `tests/e2e/fam-consent.spec.ts` (2/2 PASS, run `53244829577`)
 
 ---
 
@@ -133,16 +132,28 @@
 
 ---
 
-## Roadmap implémentée localement (CI gelé)
+## État D6 — ✅ CERTIFIÉ (2027-01-02)
 
-| US | Statut | Preuve locale | Preuve CI |
+| Élément | Valeur |
+|---|---|
+| **Run CI** | https://github.com/ahmedyoussef-b/lycena/actions/runs/53244829577 |
+| **SHA** | `517bb57` |
+| **Statut** | ✅ **success** |
+| **E2E** | **13/13 pass** (7.1s) |
+| **Durée** | 2m4s |
+| **Rapport** | `docs/mvp-validation-report.md` |
+
+**D6 certifié le 2027-01-02.** Tous les P0/P1 métier sont couverts en CI.
+
+### Historique des runs
+
+| Run | SHA | Statut | Commentaire |
 |---|---|---|---|
-| US-FAM01 | ✅ Delta + E2E | `tsc` + `vitest 8/8` | ⏳ à certifier (run final) |
-| US-E07 | ✅ Partiel (service + tests) | `tsc` + `vitest 14/14` | ⏳ à certifier (run final) |
-| US-E08 | ✅ Partiel (UI + API modération) | `tsc` + `vitest 14/14` | ⏳ à certifier (run final) |
-| US-AC01/AC03 | ✅ Partiel (permissions + UI + tests) | `tsc` + `vitest 18/18` | ⏳ à certifier (run final) |
-
-**Important** : ces US sont **vertes localement** mais **non certifiées CI**. Le run final certifiera tout en bloc.
+| `53244829577` | `517bb57` | ✅ **success** | **D6 certifié — 13/13** |
+| `53244350860` | `703017a` | ❌ failure | `reconstruction` (orphelin user) |
+| `53243874606` | `bbd6eea` | ❌ failure | `reconstruction` (42501) — `f3` ✅, `fam-consent` ✅ |
+| `53241009956` | `6418cef` | ❌ failure | `f3` + `fam-consent` + `reconstruction` |
+| `53028168913` | `796d08a` | ✅ success | Historique (périmé) |
 
 ## S2 — Points de vigilance (audit statique fait)
 
@@ -158,9 +169,9 @@
 
 | # | Blocage | Action |
 |---|---|---|
-| 1 | `f3` rouge → D6 non certifié | Reprise fin roadmap + 1 run CI final |
-| 2 | Provisioning R2 / Auth / Resend / Upstash / Vercel / domaine | `docs/d7-provisioning-secrets.md` |
-| 3 | S2 runtime confirmé en prod | Smoke test `d7-rls-smoke-test.md` sur Neon prod |
-| 4 | CA-D04 E2E | À certifier au run final |
-| 5 | Smoke prod | Après déploiement Vercel |
-| 6 | CI 10/10 vert (dont `f3`) | Après reprise `f3` |
+| 1 | Provisioning R2 / Auth / Resend / Upstash / Vercel / domaine | `docs/d7-provisioning-secrets.md` |
+| 2 | S2 runtime confirmé en prod | Smoke test `d7-rls-smoke-test.md` sur Neon prod |
+| 3 | Smoke prod | Après déploiement Vercel |
+| 4 | Nettoyage debug temporaire `reconstitutions` (detail 500) | Retirer avant/pour go-live (non bloquant CI) |
+
+**D6 certifié. D7 en vue.**

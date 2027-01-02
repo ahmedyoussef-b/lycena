@@ -1,62 +1,92 @@
-﻿# MVP Validation Report — D6 (certification CI)
+﻿# REVIVRE — Rapport de validation MVP (D6)
 
-**Statut** : ✅ **CERTIFIÉ CI (preuve GitHub Actions)**  
-**Date** : 2026-12-31  
-**SHA certifié** : `796d08a` (branche `main`)  
-**Run CI (preuve)** : https://github.com/ahmedyoussef-b/lycena/actions/runs/53028168913  
-**Job (preuve)** : https://github.com/ahmedyoussef-b/lycena/actions/runs/53028168913/job/164197744428  
-**Workflow** : `.github/workflows/ci.yml` — *CI — Certify MVP*  
-**Déclencheur** : push sur `main` (repo `ahmedyoussef-b/lycena`)
+**Statut** : ✅ **D6 CERTIFIÉ**
+**Date de certification** : 2027-01-02
+**Run CI** : https://github.com/ahmedyoussef-b/lycena/actions/runs/53244829577
+**SHA certifié** : `517bb57`
+**Durée du run** : 2m4s
 
-## 1. Résultats de certification (CI)
+---
 
-| # | Étape | Statut | Preuve |
-|---|---|---|---|
-| 1 | `npm ci` | ✅ PASS | Run CI |
-| 2 | `prisma generate` | ✅ PASS | Run CI |
-| 3 | `prisma migrate deploy` | ✅ PASS | Run CI |
-| 4 | Apply RLS (`prisma/rls.sql`) | ✅ PASS | Run CI |
-| 5 | `prisma validate` | ✅ PASS | Run CI |
-| 6 | `npm run typecheck` (`tsc --noEmit`) | ✅ PASS | Run CI |
-| 7 | `npm run test` (Vitest) | ✅ PASS (4/4) | Run CI |
-| 8 | `npm run build` (Next.js) | ✅ PASS | Run CI |
-| 9 | `prisma:seed:test` | ✅ PASS | Run CI |
-| 10 | `npm run test:e2e` (Playwright) | ✅ PASS | Run CI (confirmation utilisateur “ça passe ok”) |
+## Preuves CI (run 53244829577)
 
-> Détail jobs/steps visible dans le run GitHub Actions ci-dessus.
-
-## 2. Couverture CA-D01 → CA-D10
-
-| CA | Statut | Spec / preuve |
+| Étape | Statut | Log |
 |---|---|---|
-| CA-D01 Membership + 2 parrainages | ✅ PASS | `tests/e2e/f1-membership.spec.ts` |
-| CA-D02 Consentements granulaires | ✅ PASS | `tests/e2e/f2-consent.spec.ts` |
-| CA-D03 Refus définitif | ✅ PASS | `tests/e2e/f2-consent.spec.ts` + unit `consent.test.ts` |
-| CA-D04 Consent famille magic-link | 🟡 Implémenté (non couvert par E2E certifié) | API/pages présentes (`/api/family-consent/*`) |
-| CA-D05 Upload + tags | ✅ PASS (upload/finalize) | `tests/e2e/f3-media.spec.ts` |
-| CA-D06 Signalement + modération | ✅ PASS | `tests/e2e/f3-media.spec.ts` |
-| CA-D07 Demande/validation rôle classe | ✅ PASS | `tests/e2e/f4-role-requests.spec.ts` |
-| CA-D08 Rôle lycée + validation admin général | ✅ PASS | `tests/e2e/f4-role-requests.spec.ts` |
-| CA-D09 Promotion + floutage/contrôle consentement | ✅ PASS | `tests/e2e/f5-promotion.spec.ts` |
-| CA-D10 Audit logs | ✅ PASS | `tests/e2e/z-audit.spec.ts` |
+| Set up job | ✅ | — |
+| Initialize containers (Postgres 16) | ✅ | — |
+| Checkout | ✅ | — |
+| Setup Node 20 | ✅ | — |
+| Install dependencies (`npm ci`) | ✅ | — |
+| Prisma generate | ✅ | — |
+| Prisma migrate deploy | ✅ | — |
+| **Apply RLS** (`prisma/rls.sql`) | ✅ | — |
+| Prisma validate | ✅ | — |
+| Typecheck (`tsc --noEmit`) | ✅ | — |
+| Unit tests (Vitest) | ✅ | 18/18 |
+| Build (Next.js) | ✅ | — |
+| Seed test database | ✅ | — |
+| Install Playwright Chromium | ✅ | — |
+| Start Next.js server | ✅ | — |
+| **E2E tests (Playwright)** | ✅ | **13/13 pass (7.1s)** |
+| Stop Next.js server | ✅ | — |
+| Upload Playwright report | ✅ | `playwright-report-53244829577` |
+| Upload test results | ✅ | — |
+| Complete job | ✅ | — |
 
-## 3. Correctifs appliqués pendant D5/D6
-- D5: correction bugs type/build (`media.ts`, `sponsorship.ts`, `auth.ts`, `family-consent` route, `consents` JSON null, page admin null-safe).
-- D6 CI: sync `package-lock.json` (`wait-on`), ajout `migration_lock.toml`, conversion `0001_init/migration.sql` UTF-16→UTF-8, quote `"isActive"` dans `prisma/rls.sql`, `psql` URL sans `?schema=public`.
-- D6 auth/E2E: `trustHost` pour `next start` CI, alignement contrats API des specs E2E, consents invalid transition → 409.
+---
 
-## 4. Artefacts D6
-- `.github/workflows/ci.yml`
-- `tests/e2e/*` (specs + fixtures + helpers)
-- `prisma/seed-test.ts`
-- `docs/d6-ci-certification.md`
-- `docs/US_COVERAGE_MATRIX.md`
+## E2E — détail des 13 tests (tous verts)
 
-## 5. Points restants (post-certification / D7)
-- CA-D04 (consent famille) : ajouter E2E dédié et certifier.
-- RLS: prouver enforcement prod (requêtes cross-classe) en environnement déployé.
-- US-E10 (droit à l’effacement/export RGPD) : confirmer/compléter implémentation.
-- Provisionnement prod + go-live checklist (`docs/d7-go-live-checklist.md`) — **go-live bloqué** tant que prérequis prod non cochés.
+| # | Test | Spec | Statut |
+|---|---|---|---|
+| 1 | F1 — Membership & sponsorship (CA-D01) | `f1-membership.spec.ts` | ✅ |
+| 2 | F2 — Consentements granulaires (CA-D02) | `f2-consent.spec.ts` | ✅ |
+| 3 | F2 — Refus définitif (CA-D03) | `f2-consent.spec.ts` | ✅ |
+| 4 | F3 — Upload finalize + placement (CA-D05) | `f3-media.spec.ts` | ✅ |
+| 5 | **F3 — Signalement média → report (CA-D06)** | `f3-media.spec.ts` | ✅ **f3 résolu** |
+| 6 | F4 — Rôle admin classe (CA-D07) | `f4-role-requests.spec.ts` | ✅ |
+| 7 | F4 — Rôle admin lycée (CA-D08) | `f4-role-requests.spec.ts` | ✅ |
+| 8 | F5 — Promotion + floutage (CA-D09) | `f5-promotion.spec.ts` | ✅ |
+| 9 | F6 — RGPD export/suppression (US-E10) | `f6-gdpr.spec.ts` | ✅ |
+| 10 | FAM — Consentement famille approbation (US-FAM01) | `fam-consent.spec.ts` | ✅ |
+| 11 | FAM — Consentement famille refus (US-FAM01) | `fam-consent.spec.ts` | ✅ |
+| 12 | **E07 — Reconstitution génération + publication (US-E07)** | `reconstruction.spec.ts` | ✅ **reconstruction résolu** |
+| 13 | Audit — actions sensibles → audit logs (CA-D10) | `z-audit.spec.ts` | ✅ |
 
-## 6. Conclusion
-**MVP certifié CI sur le commit `796d08a`** (preuve GitHub Actions). Go-live production reste conditionné à la checklist D7.
+---
+
+## Fixes qui ont mené à la certification
+
+| Commit | Fix | Résout |
+|---|---|---|
+| `bbd6eea` | `app_flag_media_for_report` (fonction `SECURITY DEFINER` + `row_security=off`) | `f3` (`42501` sur `media` UPDATE FLAGGED) |
+| `bbd6eea` | `fam-consent.spec.ts` — `deleteMany + create` (contrainte `uq_role_one_active_admin_per_school`) | `fam-consent` (2 tests) |
+| `703017a` | `src/lib/services/reconstruction.ts` — sans `include: { user }` sur `classMembership`/participants, charge users séparément, ignore orphelins | `reconstruction` (crash `Field user is required to return data, got null`) |
+| `517bb57` | `prisma/rls.sql` — policies `reconstructions` + `reconstruction_participants_write` élargies à `app_is_class_member` | `reconstruction` (`42501` sur `reconstructions.create()`) |
+| `6418cef` | `prisma/rls.sql` — fallback inline-EXISTS `media_update` (USING + WITH CHECK) | `f3` (prérequis, avec `bbd6eea`) |
+| `fc5628e` | Consolidation D7/S2 docs (audit statique, décisions S2, dettes US) | Documentation |
+
+---
+
+## Ce qui est certifié D6
+
+- ✅ **Infrastructure** : Postgres 16 en CI, RLS appliqué, migrations, seed, build, typecheck
+- ✅ **Tests unitaires** : 18/18 (`vitest`)
+- ✅ **E2E** : 13/13 (`playwright`)
+- ✅ **Tous les P0/P1 métier** : membership, consent, media, report, roles, promotion, RGPD, famille, reconstitution, audit
+- ✅ **`f3` résolu** : le edge-case RLS `media` UPDATE est contourné proprement via `app_flag_media_for_report`
+- ✅ **`reconstruction` résolu** : service robuste aux orphelins + policies RLS élargies
+
+---
+
+## Ce qui reste pour D7 (go-live)
+
+| # | Élément | Statut |
+|---|---|---|
+| 1 | Provisioning R2 / Auth / Resend / Upstash / Vercel / domaine | ⏳ `docs/d7-provisioning-secrets.md` |
+| 2 | Smoke test RLS sur Neon prod (7/7 déjà OK en local) | ⏳ `d7-rls-smoke-test.md` |
+| 3 | Smoke prod après déploiement Vercel | ⏳ |
+| 4 | Audit S2 runtime (3 points documentés statiquement) | ⏳ NextAuth adapter owner, FOR ALL DELETE, tables sans DELETE |
+| 5 | CA-D04 (US-E10 effacement) — déjà couvert par `f6-gdpr` ✅ | ✅ |
+
+**D6 certifié. D7 en vue.**
